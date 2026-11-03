@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use InvalidArgumentException;
+use WP_Error;
 
 final class Polyfill
 {
@@ -76,6 +77,32 @@ final class Polyfill
         $result = wp_schedule_event($timestamp, $recurrence, $hook, $args);
 
         return $result !== \false;
+    }
+
+    // https://developer.wordpress.org/reference/classes/wp_error/has_errors/ (WordPress 5.1)
+    public static function hasErrors(WP_Error $errors): bool
+    {
+        return !empty($errors->get_error_codes());
+    }
+
+    // https://developer.wordpress.org/reference/classes/wp_error/merge_from/ (WordPress 5.6)
+    public static function mergeErrors(WP_Error $into, WP_Error $from): void
+    {
+        foreach ($from->get_error_codes() as $code) {
+            foreach ($from->get_error_messages($code) as $message) {
+                $into->add($code, $message);
+            }
+            // WordPress 5.6 keeps every data value added for a code; before that, only the latest.
+            if (method_exists($from, 'get_all_error_data')) {
+                $allData = $from->get_all_error_data($code);
+            } else {
+                $data = $from->get_error_data($code);
+                $allData = $data === null ? [] : [$data];
+            }
+            foreach ($allData as $data) {
+                $into->add_data($data, $code);
+            }
+        }
     }
 
     public static function wp_timezone(): DateTimeZone

@@ -775,6 +775,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Service\PublicationArchiver' => \true,
             'Staatic\WordPress\Service\PublicationLogsExporter' => \true,
             'Staatic\WordPress\Service\ResourceCleanup' => \true,
+            'Staatic\WordPress\Service\RestApiUrlEvaluator' => \true,
             'Staatic\WordPress\Service\Scheduler' => \true,
             'Staatic\WordPress\Service\Settings' => \true,
             'Staatic\WordPress\Service\SiteUrlProvider' => \true,
@@ -872,7 +873,7 @@ class CachedContainer extends Container
             yield 4 => $this->privates['Staatic\WordPress\Module\RegisterSchedules'] = $this->privates['Staatic\WordPress\Module\RegisterSchedules'] ?? new RegisterSchedules();
             yield 5 => $this->privates['Staatic\WordPress\Module\RegisterSettings'] ?? $this->getRegisterSettingsService();
             yield 6 => $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] = $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] ?? new RegisterAssets(
-                '1.15.0'
+                '1.15.1'
             );
             yield 7 => $this->privates['Staatic\WordPress\Module\Admin\RegisterNavigation'] ?? $this->getRegisterNavigationService();
             yield 8 => $this->privates['Staatic\WordPress\Module\Admin\ExtendSiteHealth'] ?? $this->getExtendSiteHealthService();
@@ -1860,7 +1861,7 @@ class CachedContainer extends Container
     {
         return $this->privates['Staatic\WordPress\Migrations\MigrationCoordinatorFactory'] = new MigrationCoordinatorFactory(
             $this->privates['wpdb'] ?? $this->getWpdbService(),
-            '1.15.0'
+            '1.15.1'
         );
     }
 
@@ -3546,7 +3547,7 @@ class CachedContainer extends Container
     protected function getDefaultParameters(): array
     {
         return [
-            'staatic.version' => '1.15.0'
+            'staatic.version' => '1.15.1'
         ];
     }
 }

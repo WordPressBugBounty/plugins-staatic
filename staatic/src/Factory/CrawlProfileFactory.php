@@ -17,6 +17,7 @@ use Staatic\WordPress\Service\ExcludeUrls;
 use Staatic\WordPress\Service\OriginRules\OriginRulePathEvaluator;
 use Staatic\WordPress\Service\OriginRules\OriginRulePathMatcher;
 use Staatic\WordPress\Service\OriginRules\OriginRulePaths;
+use Staatic\WordPress\Service\RestApiUrlEvaluator;
 use Staatic\WordPress\Service\SiteUrlProvider;
 use Staatic\WordPress\Setting\Build\ExcludeUrlsSetting;
 use Staatic\WordPress\Util\WordpressEnv;
@@ -90,6 +91,13 @@ final class CrawlProfileFactory
         $excludeUrls = apply_filters('staatic_exclude_urls', $excludeUrls, $baseUrl);
         if (count($excludeUrls)) {
             $evaluators[] = new ExcludeRulesUrlEvaluator($excludeUrls);
+        }
+        // REST API links that WordPress prints on every page are not followed; URLs listed in
+        // Additional URLs are still crawled. See RestApiUrlEvaluator.
+        if (apply_filters('staatic_exclude_discovered_rest_api_urls', \true, $baseUrl)) {
+            $evaluators[] = new RestApiUrlEvaluator(function_exists(
+                'rest_get_url_prefix'
+            ) ? rest_get_url_prefix() : 'wp-json');
         }
         if (has_filter('staatic_should_crawl_url')) {
             $evaluators[] = new CallbackUrlEvaluator(function (UriInterface $resolvedUrl, array $context) {

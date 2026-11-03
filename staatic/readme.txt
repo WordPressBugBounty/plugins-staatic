@@ -1,8 +1,8 @@
 === Staatic - Static Site Generator for WordPress ===
 Contributors: staatic
 Tags: performance, seo, security, static, speed
-Stable tag: 1.15.0
-Tested up to: 7.1.3
+Stable tag: 1.15.1
+Tested up to: 7.1.4
 Requires at least: 5.0
 Requires PHP: 7.1
 License: BSD-3-Clause
@@ -120,6 +120,20 @@ For commercial support, Staatic Premium, or Staatic Cloud questions, you can als
 3. Configure build, deployment, and advanced publication settings for your site.
 
 == Changelog ==
+
+= 1.15.1 =
+
+Release date: November 3rd, 2026.
+
+**Improvements**
+
+* Stops publishing WordPress REST API (`/wp-json/`) responses through the links WordPress adds to every page. To publish REST API responses on purpose, list them in Additional URLs and remove or narrow any Excluded URLs rule that matches them, such as the default `/wp-json/*`.
+
+**Bug Fixes**
+
+* Fixes the logo that Yoast SEO's structured data refers to not being published.
+* Fixes HTML templates inside scripts, such as the CookieYes cookie banner, losing their closing tags, and accented characters in inline scripts being altered on published pages.
+* Fixes publishing a selection of URLs failing with a fatal error on WordPress versions before 5.6.
 
 = 1.15.0 =
 

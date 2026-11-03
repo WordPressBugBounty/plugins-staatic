@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-28T14:17:27+00:00\n"
+"POT-Creation-Date: 2026-11-03T08:12:31+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: staatic\n"
@@ -192,86 +192,90 @@ msgstr ""
 msgid "Publication is currently in progress. Refresh the page to see the latest information."
 msgstr ""
 
-#: partials/admin/publish-subset.php:19
+#: partials/admin/publish-subset.php:20
 msgid "Error: "
 msgstr ""
 
-#: partials/admin/publish-subset.php:24
-#: src/Module/Admin/Page/PublishSubsetPage.php:39
-#: src/Module/Admin/Page/PublishSubsetPage.php:73
+#: partials/admin/publish-subset.php:25
+#: src/Module/Admin/Page/PublishSubsetPage.php:40
+#: src/Module/Admin/Page/PublishSubsetPage.php:74
 #: src/Module/Admin/RegisterAdminBar.php:90
 msgid "Publish Selection"
 msgstr ""
 
-#: partials/admin/publish-subset.php:35
+#: partials/admin/publish-subset.php:36
 msgid "URLs"
 msgstr ""
 
-#: partials/admin/publish-subset.php:42
+#: partials/admin/publish-subset.php:43
 #: partials/admin/settings/additional_urls.php:18
 #: src/Module/Admin/Page/PublicationResults/PublicationResultsTable.php:45
+#: assets/admin.js:1
 msgid "URL"
 msgstr ""
 
-#: partials/admin/publish-subset.php:43
+#: partials/admin/publish-subset.php:44
 #: partials/admin/settings/additional_urls.php:19
+#: assets/admin.js:1
 msgid "Add URL"
 msgstr ""
 
 #. translators: %1$s: Example URLs.
-#: partials/admin/publish-subset.php:55
+#: partials/admin/publish-subset.php:56
 #, php-format
 msgid "Add the (absolute or relative) URLs to be included in this publication.<br>%1$s"
 msgstr ""
 
-#: partials/admin/publish-subset.php:58
-#: partials/admin/publish-subset.php:92
+#: partials/admin/publish-subset.php:59
+#: partials/admin/publish-subset.php:93
 #: src/Setting/AbstractSetting.php:90
 msgid "Examples"
 msgstr ""
 
-#: partials/admin/publish-subset.php:67
+#: partials/admin/publish-subset.php:68
 msgid "Filesystem Paths"
 msgstr ""
 
-#: partials/admin/publish-subset.php:76
+#: partials/admin/publish-subset.php:77
 #: partials/admin/settings/additional_paths.php:17
+#: assets/admin.js:3
 msgid "Path"
 msgstr ""
 
-#: partials/admin/publish-subset.php:77
+#: partials/admin/publish-subset.php:78
 #: partials/admin/settings/additional_paths.php:18
+#: assets/admin.js:3
 msgid "Add Path"
 msgstr ""
 
 #. translators: %1$s: Examples.
-#: partials/admin/publish-subset.php:89
+#: partials/admin/publish-subset.php:90
 #, php-format
 msgid "Add the (filesystem) paths to be included in this publication.<br>%1$s"
 msgstr ""
 
-#: partials/admin/publish-subset.php:102
+#: partials/admin/publish-subset.php:103
 msgid "Warning: Deploying this selection can remove other files at the selected destination, depending on the configured deployment method."
 msgstr ""
 
-#: partials/admin/publish-subset.php:105
+#: partials/admin/publish-subset.php:106
 #: src/Module/RegisterSettings.php:37
 msgid "Deployment"
 msgstr ""
 
-#: partials/admin/publish-subset.php:108
+#: partials/admin/publish-subset.php:109
 msgid "Deploy Publication"
 msgstr ""
 
-#: partials/admin/publish-subset.php:119
+#: partials/admin/publish-subset.php:120
 msgid "Deploy publication using configured deployment method"
 msgstr ""
 
-#: partials/admin/publish-subset.php:122
+#: partials/admin/publish-subset.php:123
 msgid "Choose to automatically deploy the generated static files to your pre-configured deployment method upon completion of the publication.<br>As an alternative, you have the option to download these files in a zipfile format once the process is finished."
 msgstr ""
 
-#: partials/admin/publish-subset.php:136
+#: partials/admin/publish-subset.php:137
 msgid "This may delete resources depending on the configured deployment method. Are you sure you want to continue?"
 msgstr ""
 
@@ -479,19 +483,19 @@ msgstr ""
 msgid "Publication \"%1$s\" is still current"
 msgstr ""
 
-#: src/Cli/PublishCommand.php:76
+#: src/Cli/PublishCommand.php:77
 #: src/Module/Admin/Page/PublishPage.php:78
-#: src/Module/Admin/Page/PublishSubsetPage.php:54
-#: src/Publication/PublicationManager.php:137
+#: src/Module/Admin/Page/PublishSubsetPage.php:55
+#: src/Publication/PublicationManager.php:138
 msgid "The configured deployment method does not support preview publications."
 msgstr ""
 
-#: src/Cli/PublishCommand.php:92
+#: src/Cli/PublishCommand.php:93
 #: src/Cli/RedeployCommand.php:75
 msgid "Unable to publish; another publication is pending"
 msgstr ""
 
-#: src/Cli/PublishCommand.php:120
+#: src/Cli/PublishCommand.php:121
 #: src/Cli/RedeployCommand.php:99
 msgid "Unable to claim publication; another publication is pending"
 msgstr ""
@@ -889,6 +893,7 @@ msgid "HTTP Status Code"
 msgstr ""
 
 #: src/Module/Admin/Page/PublicationResults/PublicationResultsTable.php:72
+#: assets/admin.js:3
 msgid "Redirect URL"
 msgstr ""
 
@@ -972,6 +977,8 @@ msgstr ""
 
 #: src/Module/Admin/Page/Publications/PublicationsTable.php:107
 #: src/Module/Admin/Page/Publications/PublicationsTable.php:121
+#: assets/admin.js:1
+#: assets/admin.js:3
 msgid "Delete"
 msgstr ""
 
@@ -1630,7 +1637,7 @@ msgstr ""
 msgid "Marking publication #%s as failed (no longer running)"
 msgstr ""
 
-#: src/Publication/PublicationManager.php:146
+#: src/Publication/PublicationManager.php:147
 msgid "Please add one or more URLs or paths."
 msgstr ""
 
@@ -2353,4 +2360,213 @@ msgstr ""
 
 #: src/Setting/Deployment/DeploymentMethodSetting.php:41
 msgid "Choose where and how you want to publish the static version of your site."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "URL base path"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Path cannot be used."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Provide URL base path manually."
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+#, js-format
+msgid "Enable item %d"
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+#, js-format
+msgid "Path for item %d"
+msgstr ""
+
+#: assets/admin.js:1
+#, js-format
+msgid "URL base path for item %d"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Enable to extract links from this item."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Follow"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Enable to include this item in the build."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Save"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Enable to scan this path recursively."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Recursive"
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+#, js-format
+msgid "Delete item %d"
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+msgid "Visual mode"
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+msgid "Text mode"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Hide advanced options"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Advanced options"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Add item"
+msgstr ""
+
+#: assets/admin.js:1
+#, js-format
+msgid "URL for item %d"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Regular URL"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Using an <em>absolute</em> URL (e.g. <code>https://example.com/</code>) is recommended for production use. Alternatively a <em>relative</em> URL (e.g. <code>//example.com/</code> or <code>/</code>) can be used to host your site on multiple schemes or domains. If the URL contains a <em>path</em> other than <code>/</code>, it will be prepended to all URLs, allowing the site to be placed in a subdirectory."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Offline URL"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Using offline URLs is recommended only when you would like to be able to browse your site locally, without hosting it on a webserver."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Append <code>/index.html</code> to directory URLs"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Ensures compatibility with browsers when loading pages directly."
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+msgid "Unable to verify connection status, please try again later."
+msgstr ""
+
+#: assets/admin.js:1
+#: assets/admin.js:3
+msgid "Verifying connection status..."
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Unable to load publication logs, please try again later"
+msgstr ""
+
+#: assets/admin.js:1
+msgid "Loading publication logs"
+msgstr ""
+
+#. translators: %s: Number of media files.
+#: assets/admin.js:2
+#, js-format
+msgid "Registered %s media file from disk."
+msgid_plural "Registered %s media files from disk."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: Link to troubleshooting guide.
+#: assets/admin.js:3
+#, js-format
+msgid "This process is taking longer than anticipated. Please consider restarting the publication or consulting our %1$s for assistance."
+msgstr ""
+
+#: assets/admin.js:3
+msgid "troubleshooting guide"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Publication is pending processing."
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Preparing publication."
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Deployed"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "by"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Total time taken:"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Publication has failed."
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Unable to load publication status, please try again later."
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Loading publication status."
+msgstr ""
+
+#: assets/admin.js:3
+#, js-format
+msgid "Original path for item %d"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Original path"
+msgstr ""
+
+#: assets/admin.js:3
+#, js-format
+msgid "Redirect URL for item %d"
+msgstr ""
+
+#: assets/admin.js:3
+#, js-format
+msgid "Status code for item %d"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Add Redirect"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "automatic"
+msgstr ""
+
+#: assets/admin.js:3
+msgid "Custom endpoint"
 msgstr ""

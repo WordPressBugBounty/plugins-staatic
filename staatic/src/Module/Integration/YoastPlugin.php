@@ -17,7 +17,7 @@ final class YoastPlugin implements ModuleInterface
 
     public function setupIntegration(): void
     {
-        if (!defined('Staatic\Vendor\WPSEO_VERSION')) {
+        if (!defined('WPSEO_VERSION')) {
             return;
         }
         add_filter('staatic_additional_urls', [$this, 'addSchemaLogoUrl']);

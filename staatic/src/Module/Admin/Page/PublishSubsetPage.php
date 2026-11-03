@@ -10,6 +10,7 @@ use Staatic\WordPress\Publication\Publication;
 use Staatic\WordPress\Publication\PublicationManager;
 use Staatic\WordPress\Service\AdminNavigation;
 use Staatic\WordPress\Service\PartialRenderer;
+use Staatic\WordPress\Service\Polyfill;
 use Staatic\WordPress\Util\WordpressEnv;
 
 final class PublishSubsetPage implements ModuleInterface
@@ -80,7 +81,7 @@ final class PublishSubsetPage implements ModuleInterface
             // Without JS, a changed destination must be reviewed before publication.
             $reviewDestination = isset($_POST['update_destination']) || !isset($_POST['rendered_preview']) || (string) $_POST['rendered_preview'] !== ($isPreview ? '1' : '0');
             $errors = $reviewDestination ? null : $this->publicationManager->validateSubsetRequest($urls, $paths);
-            if (!$reviewDestination && !$errors->has_errors()) {
+            if (!$reviewDestination && !Polyfill::hasErrors($errors)) {
                 $deploy = !empty($_POST['deploy']);
                 $this->triggerPublication(__('Publish Selection', 'staatic'), function () use (
                     $urls,

@@ -12,11 +12,12 @@ namespace Staatic\Vendor;
  * @var string $rootUrlPath
  */
 use Staatic\WordPress\Module\Admin\Page\PublishSubsetPage;
+use Staatic\WordPress\Service\Polyfill;
 
 ?>
 
 <?php 
-if (\is_wp_error($errors) && $errors->has_errors()) {
+if (\is_wp_error($errors) && Polyfill::hasErrors($errors)) {
     ?>
     <div class="error">
         <p><?php 

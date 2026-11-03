@@ -12,6 +12,7 @@ use Staatic\WordPress\Publication\PublicationManagerInterface;
 use Staatic\WordPress\Publication\PublicationRepository;
 use Staatic\WordPress\Publication\PublicationTaskProvider;
 use Staatic\WordPress\Service\Formatter;
+use Staatic\WordPress\Service\Polyfill;
 use WP_CLI;
 use function WP_CLI\Utils\get_flag_value;
 
@@ -149,7 +150,7 @@ class PublishCommand
             return;
         }
         $errors = $this->publicationManager->validateSubsetRequest($urls, $paths);
-        if ($errors->has_errors()) {
+        if (Polyfill::hasErrors($errors)) {
             WP_CLI::error($errors);
         }
     }

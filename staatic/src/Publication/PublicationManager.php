@@ -13,6 +13,7 @@ use Staatic\Framework\Deployment;
 use Staatic\WordPress\Factory\DeploymentFactory;
 use Staatic\WordPress\Service\AdditionalPaths;
 use Staatic\WordPress\Service\AdditionalUrls;
+use Staatic\WordPress\Service\Polyfill;
 use Staatic\WordPress\Service\SiteUrlProvider;
 use Staatic\WordPress\Setting\Build\DestinationUrlSetting;
 use Staatic\WordPress\Setting\Build\PreviewUrlSetting;
@@ -216,11 +217,11 @@ final class PublicationManager implements PublicationManagerInterface
         }
         if ($urls) {
             $urlErrors = AdditionalUrls::validate($urls, ($this->siteUrlProvider)());
-            $errors->merge_from($urlErrors);
+            Polyfill::mergeErrors($errors, $urlErrors);
         }
         if ($paths) {
             $pathErrors = AdditionalPaths::validate($paths);
-            $errors->merge_from($pathErrors);
+            Polyfill::mergeErrors($errors, $pathErrors);
         }
 
         return $errors;
