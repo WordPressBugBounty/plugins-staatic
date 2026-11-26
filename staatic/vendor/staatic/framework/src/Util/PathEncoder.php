@@ -8,7 +8,7 @@ final class PathEncoder
     private const CHAR_SUB_DELIMS = '!\$&\'\(\)\*\+,;=';
     public static function encode(string $path): string
     {
-        return preg_replace_callback('/(?:[^' . self::CHAR_UNRESERVED . self::CHAR_SUB_DELIMS . '%:@\/]++|%(?![A-Fa-f0-9]{2}))/', function ($match) {
+        return preg_replace_callback('/[^' . self::CHAR_UNRESERVED . self::CHAR_SUB_DELIMS . ':@\/]++/', function ($match) {
             return rawurlencode($match[0]);
         }, $path);
     }

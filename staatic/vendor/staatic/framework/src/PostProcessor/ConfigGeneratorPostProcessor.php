@@ -14,6 +14,7 @@ use Staatic\Framework\Resource;
 use Staatic\Framework\ResourceRepository\ResourceRepositoryInterface;
 use Staatic\Framework\Result;
 use Staatic\Framework\ResultRepository\ResultRepositoryInterface;
+use Staatic\Framework\Util\PathHelper;
 use Staatic\Framework\Util\UrlHasher;
 final class ConfigGeneratorPostProcessor implements PostProcessorInterface, LoggerAwareInterface
 {
@@ -53,6 +54,10 @@ final class ConfigGeneratorPostProcessor implements PostProcessorInterface, Logg
     {
         $this->logger->info(sprintf('Applying config generator post processor (using %s)', get_class($this->configGenerator)), ['buildId' => $build->id()]);
         foreach ($this->resultRepository->findByBuildId($build->id()) as $result) {
+            if (!PathHelper::isDeployablePath($result->url()->getPath())) {
+                $this->logger->warning("Skipped '{$result->url()}' in the generated configuration: its path contains a \".\" or \"..\" segment, a backslash or a control character", ['buildId' => $build->id(), 'resultId' => $result->id()]);
+                continue;
+            }
             $this->configGenerator->processResult($result);
         }
         foreach ($this->configGenerator->getFiles() as $path => $content) {

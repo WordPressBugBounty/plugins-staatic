@@ -20,6 +20,7 @@ use Staatic\Framework\Deployment;
 use Staatic\Framework\ResourceRepository\ResourceRepositoryInterface;
 use Staatic\Framework\Util\PathHelper;
 use Staatic\Framework\Util\StreamConverter;
+use Staatic\Framework\Util\UnsafePathException;
 use Staatic\Vendor\Symfony\Component\Filesystem\Path;
 final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerAwareInterface
 {
@@ -160,12 +161,21 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
         $this->logger->info('Deploying results', $this->loggerContext);
         $numResults = 0;
         foreach ($results as $result) {
-            $filePath = $this->determineFilePath($result->url()->getPath());
+            try {
+                $filePath = $this->determineFilePath($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                $this->logger->warning("Skipped '{$result->url()}': its path contains a \".\" or \"..\" segment, a backslash or a control character, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
             assert(strncmp($filePath, '/', strlen('/')) === 0);
             $targetPath = $this->workingDirectory . $filePath;
             if ($this->isCoveredBySymlink($filePath)) {
                 $this->logger->debug("Skipping '{$targetPath}' as it is covered by a symlink", array_merge($this->loggerContext, ['resultId' => $result->id()]));
                 $numResults++;
+                continue;
+            }
+            if (!$this->isInsideWorkingDirectory($targetPath)) {
+                $this->logger->warning("Skipped '{$result->url()}': '{$targetPath}' does not lie inside {$this->workingDirectory}, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
                 continue;
             }
             $resource = $this->resourceRepository->find($result->sha1());
@@ -210,6 +220,28 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
         fclose($target);
         unset($source, $target);
         return $bytesCopied;
+    }
+    private function isInsideWorkingDirectory(string $path): bool
+    {
+        $root = Path::makeAbsolute($this->workingDirectory, (string) getcwd());
+        $path = Path::makeAbsolute($path, (string) getcwd());
+        if ($path === $root || !Path::isBasePath($root, $path)) {
+            return \false;
+        }
+        $existing = $path;
+        while (!file_exists($existing) && !is_link($existing)) {
+            $parent = dirname($existing);
+            if ($parent === $existing) {
+                return \false;
+            }
+            $existing = $parent;
+        }
+        $realRoot = realpath($this->workingDirectory);
+        $realExisting = realpath($existing);
+        if ($realRoot === \false || $realExisting === \false) {
+            return \false;
+        }
+        return Path::isBasePath(Path::canonicalize($realRoot), Path::canonicalize($realExisting));
     }
     private function isCoveredBySymlink(string $filePath): string
     {

@@ -22,7 +22,7 @@ final class ApacheConfigGenerator extends AbstractConfigGenerator
     private $contentTypeOverrides = [];
     public function __construct(?string $notFoundPath = null)
     {
-        if ($notFoundPath) {
+        if ($notFoundPath && PathHelper::isDeployablePath($notFoundPath)) {
             $this->errorDocuments[404] = $notFoundPath;
         }
     }
@@ -31,6 +31,9 @@ final class ApacheConfigGenerator extends AbstractConfigGenerator
      */
     public function processResult($result): void
     {
+        if (!PathHelper::isDeployablePath($result->url()->getPath())) {
+            return;
+        }
         if ($result->redirectUrl()) {
             $this->redirects[$result->url()->getPath()] = ['redirectUrl' => $result->redirectUrl(), 'statusCode' => $result->statusCode()];
         } elseif ($this->hasNonStandardMimeType($result) || $this->hasNonUtf8Charset($result)) {

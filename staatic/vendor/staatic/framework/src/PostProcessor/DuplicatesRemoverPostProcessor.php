@@ -61,7 +61,7 @@ final class DuplicatesRemoverPostProcessor implements PostProcessorInterface, Lo
         $redirectResults = $this->resultRepository->findByBuildIdWithRedirectUrl($build->id());
         foreach ($redirectResults as $result) {
             $reason = $this->deletionReason($result);
-            if ($reason === null) {
+            if ($reason === null || !PathHelper::isDeployablePath($result->url()->getPath())) {
                 continue;
             }
             $candidates[] = [$result, $reason];
@@ -326,6 +326,9 @@ final class DuplicatesRemoverPostProcessor implements PostProcessorInterface, Lo
         }
         $groupSizes = [];
         foreach ($this->resultRepository->findByBuildId($build->id()) as $result) {
+            if (!PathHelper::isDeployablePath($result->url()->getPath())) {
+                continue;
+            }
             $groups = $this->groupsFor($result->url()->getPath(), self::REASON_SELF_REDIRECT);
             foreach ($groups as $group => $displayPath) {
                 if (!isset($wantedGroups[$group])) {

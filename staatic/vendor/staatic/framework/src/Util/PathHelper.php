@@ -4,8 +4,24 @@ namespace Staatic\Framework\Util;
 
 final class PathHelper
 {
+    public static function isDeployablePath(string $uriPath): bool
+    {
+        $decodedPath = rawurldecode($uriPath);
+        if (preg_match('~[\x00-\x1F\x7F\\\\]|\xC2[\x80-\x9F]~', $decodedPath)) {
+            return \false;
+        }
+        foreach (explode('/', $decodedPath) as $segment) {
+            if ($segment === '.' || $segment === '..') {
+                return \false;
+            }
+        }
+        return \true;
+    }
     public static function determineFilePath(string $uriPath, bool $htmlAsDirectories = \false): string
     {
+        if (!self::isDeployablePath($uriPath)) {
+            throw new UnsafePathException(sprintf('Path "%s" contains a "." or ".." segment, a backslash or a control character', $uriPath));
+        }
         $filePath = rawurldecode($uriPath);
         $filePath = preg_replace('~/+~', '/', $filePath);
         $filePath = '/' . ltrim($filePath, '/');

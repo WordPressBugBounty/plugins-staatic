@@ -81,6 +81,21 @@ final class LogEntry implements JsonSerializable
     }
 
     /**
+     * The message of the exception a failure entry carries (its `failure` context holds the
+     * exception as text, with the stack trace), or null. The same extraction the publication
+     * summary and the log list use.
+     */
+    public function failureSummary(): ?string
+    {
+        $failure = $this->context['failure'] ?? null;
+        if (!is_string($failure)) {
+            return null;
+        }
+
+        return preg_match('~\w+:\s+(.+?) in .+?:\d+\n~s', $failure, $match) === 1 ? $match[1] : null;
+    }
+
+    /**
      * @return mixed
      */
     #[ReturnTypeWillChange]

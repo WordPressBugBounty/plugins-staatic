@@ -86,9 +86,16 @@ final class PublicationLogsEndpoint implements ModuleInterface
         ]);
     }
 
-    private function transformLogEntry(LogEntry $logEntry): array
+    /**
+     * A failure entry ("Publication failed during crawl task") carries its reason only in the
+     * failure context; the dashboard widget shows the message alone, so the reason
+     * is added to it, as the publication summary shows it under the entry.
+     * @param LogEntry $logEntry
+     */
+    public function transformLogEntry($logEntry): array
     {
         $source = $logEntry->context() ? $logEntry->context()['source'] ?? null : null;
+        $failureSummary = $logEntry->failureSummary();
 
         return [
             'id' => $logEntry->id(),
@@ -96,7 +103,11 @@ final class PublicationLogsEndpoint implements ModuleInterface
             'dateFormatted' => $this->formatter->shortDate($logEntry->date()),
             'level' => $logEntry->level(),
             'source' => $source,
-            'message' => $logEntry->message()
+            'message' => $failureSummary !== null ? sprintf(
+                '%s: %s',
+                $logEntry->message(),
+                $failureSummary
+            ) : $logEntry->message()
         ];
     }
 

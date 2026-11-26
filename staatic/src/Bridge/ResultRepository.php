@@ -591,6 +591,83 @@ final class ResultRepository implements ResultRepositoryInterface, LoggerAwareIn
     }
 
     /**
+     * Keeps one result per url of a build: of results with the same url_hash and byte-identical
+     * url text, only the newest (highest id) stays. A url is crawled twice when a crawl process
+     * stopped after saving its result but before completing its queue entry, or when a process
+     * that outlived its lock saved a result for a url a newer process had taken over.
+     *
+     * Rows that only share the hash stay: "/page" (a redirect) and "/page/" hash alike because
+     * the hash drops the trailing slash, and "/Foo/" and "/foo/" compare equal under a
+     * case-insensitive collation; the duplicates post processor handles those as before. The
+     * text is therefore compared here, in PHP, not in SQL. In a crawl without stops the first
+     * statement finds nothing.
+     *
+     * @return string[] The urls whose older results were deleted, one entry per deleted row.
+     * @param string $buildId
+     */
+    public function deleteDuplicatesInBuild($buildId): array
+    {
+        $duplicateHashes = $this->wpdb->get_col(
+            $this->wpdb->prepare("SELECT url_hash\n                FROM {$this->tableName}\n                WHERE build_uuid = UNHEX(REPLACE(%s, '-', ''))\n                GROUP BY url_hash\n                HAVING COUNT(*) > 1", $buildId)
+        );
+        // wpdb answers a failed read with an empty list and sets last_error.
+        if (!is_array($duplicateHashes) || $this->wpdb->last_error !== '') {
+            throw new RuntimeException(
+                "Unable to find duplicate results of build #{$buildId}: {$this->wpdb->last_error}"
+            );
+        }
+        if ($duplicateHashes === []) {
+            return [];
+        }
+        $deletedUrls = [];
+        foreach (array_chunk($duplicateHashes, self::MAX_SHA1_CHUNK) as $hashes) {
+            $rows = $this->wpdb->get_results(
+                $this->wpdb->prepare(
+                    "SELECT id, url_hash, url\n                    FROM {$this->tableName}\n                    WHERE build_uuid = UNHEX(REPLACE(%s, '-', ''))\n                        AND url_hash IN (" . implode(
+                        ', ',
+                        array_fill(0, count($hashes), '%s')
+                    ) . ")",
+                    array_merge([$buildId], $hashes)
+                ),
+                \ARRAY_A
+            );
+            if (!is_array($rows) || $this->wpdb->last_error !== '') {
+                throw new RuntimeException(
+                    "Unable to read duplicate results of build #{$buildId}: {$this->wpdb->last_error}"
+                );
+            }
+            $newestIdPerUrl = [];
+            $urlPerId = [];
+            foreach ($rows as $row) {
+                $id = (int) $row['id'];
+                $key = $row['url_hash'] . ' ' . $row['url'];
+                $urlPerId[$id] = (string) $row['url'];
+                if (!isset($newestIdPerUrl[$key]) || $id > $newestIdPerUrl[$key]) {
+                    $newestIdPerUrl[$key] = $id;
+                }
+            }
+            $olderIds = array_values(array_diff(array_keys($urlPerId), array_values($newestIdPerUrl)));
+            if ($olderIds === []) {
+                continue;
+            }
+            sort($olderIds);
+            $queryResult = $this->wpdb->query(
+                "DELETE FROM {$this->tableName} WHERE id IN (" . implode(', ', array_map('intval', $olderIds)) . ")"
+            );
+            if ($queryResult === \false) {
+                throw new RuntimeException(
+                    "Unable to delete duplicate results of build #{$buildId}: {$this->wpdb->last_error}"
+                );
+            }
+            foreach ($olderIds as $id) {
+                $deletedUrls[] = $urlPerId[$id];
+            }
+        }
+
+        return $deletedUrls;
+    }
+
+    /**
      * @return Result[]
      * @param string $buildId
      * @param string|null $query

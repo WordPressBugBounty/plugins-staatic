@@ -77,7 +77,10 @@ return function (ContainerConfigurator $configurator) {
     $services->set(UrlTransformerInterface::class)->factory(service(UrlTransformerFactory::class))->lazy();
     $services->set(BuildRepositoryInterface::class, BuildRepository::class)->lazy(BuildRepositoryInterface::class);
     $services->set(ResourceRepositoryInterface::class)->factory(service(ResourceRepositoryFactory::class))->lazy();
-    $services->set(CrawlQueueInterface::class, CrawlQueue::class)->lazy(CrawlQueueInterface::class);
+    $services->set(CrawlQueueInterface::class, CrawlQueue::class)->lazy(CrawlQueueInterface::class)->call(
+        'setLogger',
+        [service(LoggerInterface::class)]
+    );
     $services->set(DeploymentRepositoryInterface::class, DeploymentRepository::class)->lazy(
         DeploymentRepositoryInterface::class
     );

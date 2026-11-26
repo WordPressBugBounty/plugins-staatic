@@ -22,7 +22,7 @@ final class NginxConfigGenerator extends AbstractConfigGenerator
     private $contentTypeOverrides = [];
     public function __construct(?string $notFoundPath = null)
     {
-        if ($notFoundPath) {
+        if ($notFoundPath && PathHelper::isDeployablePath($notFoundPath)) {
             $this->errorDocuments[404] = $notFoundPath;
         }
     }
@@ -31,6 +31,9 @@ final class NginxConfigGenerator extends AbstractConfigGenerator
      */
     public function processResult($result): void
     {
+        if (!PathHelper::isDeployablePath($result->url()->getPath())) {
+            return;
+        }
         if ($result->redirectUrl()) {
             $this->redirects[$result->url()->getPath()] = ['redirectUrl' => $result->redirectUrl(), 'statusCode' => $result->statusCode()];
         } elseif ($this->hasNonStandardMimeType($result) || $this->hasNonUtf8Charset($result)) {
@@ -67,7 +70,7 @@ final class NginxConfigGenerator extends AbstractConfigGenerator
             $rulesPerPath[$path][] = sprintf('types { } default_type "%s";', $detail['charset'] ? sprintf('%s; charset=%s', $detail['mimeType'], $detail['charset']) : $detail['mimeType']);
         }
         foreach ($rulesPerPath as $path => $rules) {
-            $stream->write(sprintf("location ~ ^%s\$ { %s }\n", $path, implode(" ", $rules)));
+            $stream->write(sprintf("location ~ \"^%s\$\" { %s }\n", preg_quote($path, '"'), implode(" ", $rules)));
         }
         $stream->rewind();
         return $stream;

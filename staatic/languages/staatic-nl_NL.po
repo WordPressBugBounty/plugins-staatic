@@ -1394,8 +1394,8 @@ msgid "Invalidate Everything Path"
 msgstr "Pad om alles te invalideren"
 
 #: src/Module/Deployer/S3Deployer/CloudFrontInvalidateEverythingPath.php:26
-msgid "The path to invalidate when Maximum Invalidation Paths has been exceeded (usually <code>/*</code>)."
-msgstr "Het pad om alles te invalideren wanneer Invalidatiepadlimiet overschreden is (meestal <code>/*</code>)."
+msgid "The path to invalidate when Maximum Invalidation Paths has been exceeded (usually <code>/*</code>, or <code>/blog/*</code> when the site is published to a subdirectory)."
+msgstr "Het pad om alles te invalideren wanneer Invalidatiepadlimiet overschreden is (meestal <code>/*</code>, of <code>/blog/*</code> wanneer de site in een subdirectory wordt gepubliceerd)."
 
 #: src/Module/Deployer/S3Deployer/CloudFrontMaxInvalidationPathsSetting.php:21
 msgid "Maximum Invalidation Paths"

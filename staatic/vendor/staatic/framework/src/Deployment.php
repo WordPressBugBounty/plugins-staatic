@@ -122,6 +122,13 @@ final class Deployment
         $this->numResultsDeployable = $numResultsDeployable;
         $this->metadata = $metadata;
     }
+    /**
+     * @param mixed[] $metadata
+     */
+    public function updateMetadata($metadata): void
+    {
+        $this->metadata = $metadata;
+    }
     public function deployFinished(): void
     {
         $this->dateFinished = new DateTimeImmutable();

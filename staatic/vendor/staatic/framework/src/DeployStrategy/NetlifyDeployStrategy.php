@@ -20,6 +20,7 @@ use Staatic\Framework\Result;
 use Staatic\Framework\ResultRepository\ResultRepositoryInterface;
 use Staatic\Framework\Util\PathEncoder;
 use Staatic\Framework\Util\PathHelper;
+use Staatic\Framework\Util\UnsafePathException;
 use Throwable;
 final class NetlifyDeployStrategy implements DeployStrategyInterface, LoggerAwareInterface
 {
@@ -220,7 +221,13 @@ final class NetlifyDeployStrategy implements DeployStrategyInterface, LoggerAwar
             if (!$result->size()) {
                 continue;
             }
-            $manifest[$this->determineFilePath($result->url()->getPath())] = $result;
+            try {
+                $filePath = $this->determineFilePath($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                $this->logger->warning("Skipped '{$result->url()}': its path contains a \".\" or \"..\" segment, a backslash or a control character, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
+            $manifest[$filePath] = $result;
         }
         return $manifest;
     }
@@ -248,7 +255,11 @@ final class NetlifyDeployStrategy implements DeployStrategyInterface, LoggerAwar
             if (!$result->size()) {
                 continue;
             }
-            $filePath = $this->determineFilePath($result->url()->getPath());
+            try {
+                $filePath = $this->determineFilePath($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                continue;
+            }
             $resource = $this->resourceRepository->find($result->sha1());
             if ($resource === null) {
                 throw new RuntimeException("Unable to find resource for result {$result->sha1()}: is the resource repository configured correctly?");

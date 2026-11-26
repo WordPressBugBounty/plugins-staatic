@@ -9,6 +9,7 @@ use Staatic\Vendor\Psr\Log\LoggerInterface;
 use Staatic\Vendor\Psr\Log\NullLogger;
 use Staatic\Framework\ResultRepository\ResultRepositoryInterface;
 use Staatic\Framework\DeploymentRepository\DeploymentRepositoryInterface;
+use Staatic\Framework\DeployStrategy\ConfirmingDeployStrategyInterface;
 use Staatic\Framework\DeployStrategy\DeployStrategyInterface;
 use Staatic\Framework\DeployStrategy\ResumableDeployStrategyInterface;
 class StaticDeployer implements LoggerAwareInterface
@@ -97,12 +98,15 @@ class StaticDeployer implements LoggerAwareInterface
     }
     private function resultsPendingDeployment(string $buildId, Deployment $deployment): Generator
     {
+        $confirming = $this->deployStrategy instanceof ConfirmingDeployStrategyInterface;
         foreach ($this->resultRepository->findByBuildIdPendingDeployment($buildId, $deployment->id()) as $result) {
             yield $result;
-            if (++$this->numResultsDeployed % self::STATS_UPDATE_FREQUENCY === 0) {
-                $this->updateDeployStats($deployment, $this->numResultsDeployed);
+            if (!$confirming) {
+                if (++$this->numResultsDeployed % self::STATS_UPDATE_FREQUENCY === 0) {
+                    $this->updateDeployStats($deployment, $this->numResultsDeployed);
+                }
+                $this->resultRepository->markDeployed($result, $deployment->id());
             }
-            $this->resultRepository->markDeployed($result, $deployment->id());
             if ($this->numResultsLimit !== null && ++$this->numResultsDeployedNow >= $this->numResultsLimit) {
                 break;
             }
@@ -114,11 +118,14 @@ class StaticDeployer implements LoggerAwareInterface
     public function finishDeployment($deployment): bool
     {
         $this->logger->info('Waiting for deployment to finish', ['deploymentId' => $deployment->id()]);
+        $metadataBefore = $deployment->metadata();
         $isFinished = $this->deployStrategy->finish($deployment);
         if ($isFinished) {
             $deployment->deployFinished();
             $this->deploymentRepository->update($deployment);
             $this->logger->notice('Finished deployment', ['deploymentId' => $deployment->id()]);
+        } elseif ($deployment->metadata() !== $metadataBefore) {
+            $this->deploymentRepository->update($deployment);
         }
         return $isFinished;
     }

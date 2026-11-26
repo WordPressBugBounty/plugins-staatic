@@ -1,8 +1,8 @@
 === Staatic - Static Site Generator for WordPress ===
 Contributors: staatic
 Tags: performance, seo, security, static, speed
-Stable tag: 1.15.1
-Tested up to: 7.1.4
+Stable tag: 1.15.2
+Tested up to: 7.2
 Requires at least: 5.0
 Requires PHP: 7.1
 License: BSD-3-Clause
@@ -120,6 +120,24 @@ For commercial support, Staatic Premium, or Staatic Cloud questions, you can als
 3. Configure build, deployment, and advanced publication settings for your site.
 
 == Changelog ==
+
+= 1.15.2 =
+
+Release date: November 26th, 2026.
+
+**Improvements**
+
+* Shows the reason a publication failed in the Staatic Publication Logs dashboard widget.
+* Stops a publication to GitHub when the branch changed while it ran, instead of overwriting the new commits.
+
+**Bug Fixes**
+
+* Fixes pages missing from a publication when the background process stopped while crawling them.
+* Fixes publications to GitHub failing in the last step after a failed file upload or when many files changed.
+* Fixes Amazon CloudFront invalidations not clearing the cache for sites published to a subdirectory.
+* Fixes pages below a custom REST API prefix, such as `/docs/api/`, being left out of publications since 1.15.1.
+* Prevents crawled URLs with encoded parent-directory segments from being written outside the deployment directory. Thanks to kta1kri for the report.
+* Prevents Additional Paths and `--only-paths` from selecting the whole WordPress installation directory.
 
 = 1.15.1 =
 

@@ -21,6 +21,7 @@ use Staatic\Framework\ResourceRepository\ResourceRepositoryInterface;
 use Staatic\Framework\Result;
 use Staatic\Framework\ResultRepository\ResultRepositoryInterface;
 use Staatic\Framework\Util\PathHelper;
+use Staatic\Framework\Util\UnsafePathException;
 use Staatic\Framework\Util\StreamConverter;
 final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInterface
 {
@@ -94,6 +95,10 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
      */
     private $distributionId;
     /**
+     * @var string
+     */
+    private $invalidationBasePath = '';
+    /**
      * @var int
      */
     private $maxInvalidationPaths = 50;
@@ -135,6 +140,9 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
             $this->retainPaths = $options['retainPaths'];
         }
         $this->distributionId = $options['distributionId'] ?? null;
+        $invalidationBasePath = $options['invalidationBasePath'] ?? (strncmp($this->basePath, '/', strlen('/')) === 0 ? $this->basePath : '');
+        $invalidationBasePath = trim($invalidationBasePath, '/');
+        $this->invalidationBasePath = $invalidationBasePath === '' ? '' : '/' . $invalidationBasePath;
         if (isset($options['maxInvalidationPaths']) && $options['maxInvalidationPaths'] !== null) {
             $this->maxInvalidationPaths = $options['maxInvalidationPaths'];
         }
@@ -189,7 +197,12 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
         $localFileResultIds = [];
         $results = $this->resultRepository->findByBuildIdPendingDeployment($deployment->buildId(), $deployment->id());
         foreach ($results as $result) {
-            $key = $this->pathToKey($result->url()->getPath());
+            try {
+                $key = $this->pathToKey($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                $this->logger->warning("Skipped '{$result->url()}': its path contains a \".\" or \"..\" segment, a backslash or a control character, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
             $localFileHashes[$key] = $result->md5();
             $localFileResultIds[$key] = $result->id();
         }
@@ -232,6 +245,12 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
         $awsResults = [];
         $pendingResults = [];
         foreach ($results as $result) {
+            try {
+                $this->pathToKey($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                $this->logger->debug("Skipped result #{$result->id()}: its path cannot be deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
             $resource = $this->resourceRepository->find($result->sha1());
             if ($resource === null) {
                 throw new RuntimeException("Unable to find resource for '{$result->url()->getPath()}' with hash {$result->sha1()}: is the resource repository configured correctly?");
@@ -348,7 +367,7 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
     }
     private function keyToPath(string $key): string
     {
-        $path = '/' . substr($key, strlen($this->prefix));
+        $path = $this->invalidationBasePath . '/' . substr($key, strlen($this->prefix));
         if ($path !== '/index.html' && substr($path, -11) === '/index.html') {
             $path = substr($path, 0, -10);
         }

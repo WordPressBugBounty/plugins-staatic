@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-03T08:12:31+00:00\n"
+"POT-Creation-Date: 2026-11-26T12:49:36+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: staatic\n"
@@ -853,28 +853,28 @@ msgstr ""
 msgid "Date"
 msgstr ""
 
-#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:145
+#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:143
 msgid "Debug"
 msgstr ""
 
-#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:146
+#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:144
 msgid "Informational"
 msgstr ""
 
-#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:147
+#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:145
 msgid "Notice"
 msgstr ""
 
-#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:148
+#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:146
 msgid "Warning"
 msgstr ""
 
-#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:149
+#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:147
 #: src/Module/EnsureMigrated.php:97
 msgid "Error"
 msgstr ""
 
-#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:150
+#: src/Module/Admin/Page/PublicationLogs/PublicationLogsTable.php:148
 msgid "Critical"
 msgstr ""
 
@@ -1384,7 +1384,7 @@ msgid "Invalidate Everything Path"
 msgstr ""
 
 #: src/Module/Deployer/S3Deployer/CloudFrontInvalidateEverythingPath.php:26
-msgid "The path to invalidate when Maximum Invalidation Paths has been exceeded (usually <code>/*</code>)."
+msgid "The path to invalidate when Maximum Invalidation Paths has been exceeded (usually <code>/*</code>, or <code>/blog/*</code> when the site is published to a subdirectory)."
 msgstr ""
 
 #: src/Module/Deployer/S3Deployer/CloudFrontMaxInvalidationPathsSetting.php:21
@@ -1681,7 +1681,7 @@ msgstr ""
 msgid "Deploying WordPress site"
 msgstr ""
 
-#: src/Publication/Task/FinishCrawlerTask.php:22
+#: src/Publication/Task/FinishCrawlerTask.php:36
 msgid "Finishing crawler"
 msgstr ""
 
@@ -1724,19 +1724,19 @@ msgid "Deployment has not been configured correctly: %s"
 msgstr ""
 
 #. translators: 1: Additional path.
-#: src/Service/AdditionalPaths.php:38
+#: src/Service/AdditionalPaths.php:43
 #, php-format
 msgid "Path \"%1$s\" is not readable."
 msgstr ""
 
 #. translators: 1: Additional path.
-#: src/Service/AdditionalPaths.php:50
+#: src/Service/AdditionalPaths.php:55
 #, php-format
 msgid "Path \"%1$s\" is the WordPress installation directory."
 msgstr ""
 
 #. translators: 1: Additional path.
-#: src/Service/AdditionalPaths.php:68
+#: src/Service/AdditionalPaths.php:73
 #, php-format
 msgid "Path \"%1$s\" is not convertible to a URL path."
 msgstr ""

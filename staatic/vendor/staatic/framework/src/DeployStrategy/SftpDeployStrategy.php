@@ -16,6 +16,8 @@ use Staatic\Framework\Result;
 use Staatic\Framework\ResultRepository\ResultRepositoryInterface;
 use Staatic\Framework\Util\PathHelper;
 use Staatic\Framework\Util\StreamConverter;
+use Staatic\Framework\Util\UnsafePathException;
+use Staatic\Vendor\Symfony\Component\Filesystem\Path;
 final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareInterface
 {
     private const META_FILENAME = '.staatic_meta.json';
@@ -109,7 +111,16 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         $localFileResultIds = [];
         $results = $this->resultRepository->findByBuildIdPendingDeployment($deployment->buildId(), $deployment->id());
         foreach ($results as $result) {
-            $filePath = $this->determineFilePath($result->url()->getPath());
+            try {
+                $filePath = $this->determineFilePath($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                $this->logger->warning("Skipped '{$result->url()}': its path contains a \".\" or \"..\" segment, a backslash or a control character, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
+            if (!$this->isInsideTargetDirectory($filePath)) {
+                $this->logger->warning("Skipped '{$result->url()}': '{$filePath}' does not lie inside {$this->targetDirectory}, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
             $localFileHashes[$filePath] = $result->sha1();
             $localFileResultIds[$filePath] = $result->id();
         }
@@ -161,8 +172,16 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         $this->ensureSftpIsConnected();
         foreach ($results as $result) {
             try {
-                $filePath = $this->determineFilePath($result->url()->getPath());
+                try {
+                    $filePath = $this->determineFilePath($result->url()->getPath());
+                } catch (UnsafePathException $e) {
+                    $this->logger->debug("Skipped result #{$result->id()}: its path cannot be deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                    continue;
+                }
                 assert(strncmp($filePath, '/', strlen('/')) === 0);
+                if (!$this->isInsideTargetDirectory($filePath)) {
+                    continue;
+                }
                 $resource = $this->resourceRepository->find($result->sha1());
                 if ($resource === null) {
                     throw new RuntimeException("Unable to find resource for result {$result->sha1()}: is the resource repository configured correctly?");
@@ -196,6 +215,10 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
     private function deleteStaleFiles(array $metadata): void
     {
         foreach ($metadata['deleteFiles'] ?? [] as $filePath) {
+            if (!$this->isInsideTargetDirectory((string) $filePath)) {
+                $this->logger->warning("Not removing '{$filePath}' from the server: it does not lie inside {$this->targetDirectory}", $this->loggerContext);
+                continue;
+            }
             $this->sftp->delete($filePath);
         }
     }
@@ -212,6 +235,14 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
             $path = mb_substr($path, mb_strlen($this->basePath));
         }
         return $this->targetDirectory . PathHelper::determineFilePath($path);
+    }
+    private function isInsideTargetDirectory(string $remotePath): bool
+    {
+        if (strncmp($remotePath, $this->targetDirectory . '/', strlen($this->targetDirectory . '/')) !== 0) {
+            return \false;
+        }
+        $relativePath = substr($remotePath, strlen($this->targetDirectory));
+        return $relativePath !== '/' && strpos($relativePath, "\x00") === false && Path::canonicalize($relativePath) === $relativePath;
     }
     private function diffDeploymentFiles(array $localFiles, array $remoteFiles): array
     {

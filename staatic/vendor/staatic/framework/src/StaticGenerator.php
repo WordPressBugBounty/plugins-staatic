@@ -19,6 +19,7 @@ use Staatic\Framework\PostProcessor\PostProcessorCollection;
 use Staatic\Framework\ResourceRepository\ResourceRepositoryInterface;
 use Staatic\Framework\ResultRepository\ResultRepositoryInterface;
 use Staatic\Framework\Transformer\TransformerCollection;
+use Staatic\Framework\Util\PathHelper;
 use Throwable;
 class StaticGenerator implements LoggerAwareInterface
 {
@@ -161,6 +162,10 @@ class StaticGenerator implements LoggerAwareInterface
     }
     private function handleCrawlResult(Build $build, CrawlResult $crawlResult): void
     {
+        if (!PathHelper::isDeployablePath($crawlResult->transformedUrl()->getPath())) {
+            $this->logger->warning(sprintf("Not saving '%s' (found on %s): its path contains a \".\" or \"..\" segment, a backslash or a control character, so it cannot be published", $crawlResult->url(), $crawlResult->foundOnUrl() ?? 'none'), ['buildId' => $build->id()]);
+            return;
+        }
         $this->crawlResultHandler->handle($build->id(), $crawlResult);
     }
     /**

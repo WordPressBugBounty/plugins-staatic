@@ -194,7 +194,7 @@ if (\count($logEntries) > 0) {
         if ($failure) {
             ?>
                         <?php 
-            $failureSummary = \preg_match('~\w+:\s+(.+?) in .+?:\d+\n~s', $failure, $match) === 1 ? $match[1] : null;
+            $failureSummary = $logEntry->failureSummary();
             ?>
                         <?php 
             $showSensitiveData = \current_user_can('staatic_manage_settings');

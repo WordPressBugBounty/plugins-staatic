@@ -97,7 +97,7 @@ final class CrawlProfileFactory
         if (apply_filters('staatic_exclude_discovered_rest_api_urls', \true, $baseUrl)) {
             $evaluators[] = new RestApiUrlEvaluator(function_exists(
                 'rest_get_url_prefix'
-            ) ? rest_get_url_prefix() : 'wp-json');
+            ) ? rest_get_url_prefix() : 'wp-json', $baseUrl->getPath() ?: '/');
         }
         if (has_filter('staatic_should_crawl_url')) {
             $evaluators[] = new CallbackUrlEvaluator(function (UriInterface $resolvedUrl, array $context) {

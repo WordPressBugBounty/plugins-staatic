@@ -237,6 +237,12 @@ final class HttpClientFactory
          * the options to change is sufficient. See caseyamcl/guzzle_retry_middleware
          * for the available options.
          *
+         * Uploads to Staatic Cloud, requests to abandon vanished upload files and its
+         * deployment status checks while finishing are retried by the deployer itself since
+         * 1.15.2 and ignore these options. The Staatic Cloud token request uses fixed limits
+         * since 1.15.2. File uploads to GitHub are retried by the deployer itself since 1.15.2
+         * and ignore these options too.
+         *
          * @since 1.13.2
          *
          * @param array $options     Retry middleware options.

@@ -818,6 +818,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Util\DateUtil' => \true,
             'Staatic\WordPress\Util\HttpUtil' => \true,
             'Staatic\WordPress\Util\PluginAsset' => \true,
+            'Staatic\WordPress\Util\PostEditorScreen' => \true,
             'Staatic\WordPress\Util\TimeLimit' => \true,
             'Staatic\WordPress\Util\WordpressEnv' => \true,
             'console_logger' => \true,
@@ -873,7 +874,7 @@ class CachedContainer extends Container
             yield 4 => $this->privates['Staatic\WordPress\Module\RegisterSchedules'] = $this->privates['Staatic\WordPress\Module\RegisterSchedules'] ?? new RegisterSchedules();
             yield 5 => $this->privates['Staatic\WordPress\Module\RegisterSettings'] ?? $this->getRegisterSettingsService();
             yield 6 => $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] = $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] ?? new RegisterAssets(
-                '1.15.1'
+                '1.15.2'
             );
             yield 7 => $this->privates['Staatic\WordPress\Module\Admin\RegisterNavigation'] ?? $this->getRegisterNavigationService();
             yield 8 => $this->privates['Staatic\WordPress\Module\Admin\ExtendSiteHealth'] ?? $this->getExtendSiteHealthService();
@@ -993,8 +994,10 @@ class CachedContainer extends Container
                 });
             });
         }
+        $instance = new CrawlQueue($this->privates['wpdb'] ?? $this->getWpdbService());
+        $instance->setLogger($this->services['staatic.logger'] ?? $this->getStaatic_LoggerService());
 
-        return new CrawlQueue($this->privates['wpdb'] ?? $this->getWpdbService());
+        return $instance;
     }
 
     /**
@@ -1861,7 +1864,7 @@ class CachedContainer extends Container
     {
         return $this->privates['Staatic\WordPress\Migrations\MigrationCoordinatorFactory'] = new MigrationCoordinatorFactory(
             $this->privates['wpdb'] ?? $this->getWpdbService(),
-            '1.15.1'
+            '1.15.2'
         );
     }
 
@@ -1975,7 +1978,8 @@ class CachedContainer extends Container
             new PublicationArchiver(
             $a,
             $this->privates['Staatic\WordPress\Bridge\ResultRepository'] ?? $this->getResultRepositoryService(),
-            $this->services['staatic.resource_repository'] ?? $this->getStaatic_ResourceRepositoryService()
+            $this->services['staatic.resource_repository'] ?? $this->getStaatic_ResourceRepositoryService(),
+            $this->services['staatic.logger'] ?? $this->getStaatic_LoggerService()
         )
         );
     }
@@ -3015,7 +3019,12 @@ class CachedContainer extends Container
     protected function getFinishCrawlerTaskService()
     {
         return $this->privates['Staatic\WordPress\Publication\Task\FinishCrawlerTask'] = new FinishCrawlerTask(
-            $this->privates['Staatic\WordPress\Factory\StaticGeneratorFactory'] ?? $this->getStaticGeneratorFactoryService()
+            $this->privates['Staatic\WordPress\Factory\StaticGeneratorFactory'] ?? $this->getStaticGeneratorFactoryService(),
+            new CrawlQueue(
+            $this->privates['wpdb'] ?? $this->getWpdbService()
+        ),
+            $this->privates['Staatic\WordPress\Bridge\ResultRepository'] ?? $this->getResultRepositoryService(),
+            $this->services['staatic.logger'] ?? $this->getStaatic_LoggerService()
         );
     }
 
@@ -3547,7 +3556,7 @@ class CachedContainer extends Container
     protected function getDefaultParameters(): array
     {
         return [
-            'staatic.version' => '1.15.1'
+            'staatic.version' => '1.15.2'
         ];
     }
 }
@@ -3834,6 +3843,52 @@ class CrawlQueueProxy5f75fbb implements CrawlQueueInterface, LazyObjectInterface
 
         throw new BadMethodCallException(
             'Cannot forward abstract method "Staatic\Crawler\CrawlQueue\CrawlQueueInterface::isEmpty()".'
+        );
+    }
+
+    /**
+     * @param CrawlUrl $crawlUrl
+     * @param callable $record
+     */
+    public function recordOutcome($crawlUrl, $record): bool
+    {
+        if (isset($this->lazyObjectState)) {
+            return ($this->lazyObjectState->realInstance = $this->lazyObjectState->realInstance ?? ($this->lazyObjectState->initializer)())->recordOutcome(
+                ...\func_get_args()
+            );
+        }
+
+        throw new BadMethodCallException(
+            'Cannot forward abstract method "Staatic\Crawler\CrawlQueue\CrawlQueueInterface::recordOutcome()".'
+        );
+    }
+
+    /**
+     * @param int $maxRecoveries
+     */
+    public function recoverClaims($maxRecoveries): array
+    {
+        if (isset($this->lazyObjectState)) {
+            return ($this->lazyObjectState->realInstance = $this->lazyObjectState->realInstance ?? ($this->lazyObjectState->initializer)())->recoverClaims(
+                ...\func_get_args()
+            );
+        }
+
+        throw new BadMethodCallException(
+            'Cannot forward abstract method "Staatic\Crawler\CrawlQueue\CrawlQueueInterface::recoverClaims()".'
+        );
+    }
+
+    public function hasUnclaimed(): bool
+    {
+        if (isset($this->lazyObjectState)) {
+            return ($this->lazyObjectState->realInstance = $this->lazyObjectState->realInstance ?? ($this->lazyObjectState->initializer)())->hasUnclaimed(
+                ...\func_get_args()
+            );
+        }
+
+        throw new BadMethodCallException(
+            'Cannot forward abstract method "Staatic\Crawler\CrawlQueue\CrawlQueueInterface::hasUnclaimed()".'
         );
     }
 

@@ -25,7 +25,7 @@ final class CloudFrontInvalidateEverythingPath extends AbstractSetting
 
     public function description(): string
     {
-        return __('The path to invalidate when Maximum Invalidation Paths has been exceeded (usually <code>/*</code>).', 'staatic');
+        return __('The path to invalidate when Maximum Invalidation Paths has been exceeded (usually <code>/*</code>, or <code>/blog/*</code> when the site is published to a subdirectory).', 'staatic');
     }
 
     public function defaultValue()

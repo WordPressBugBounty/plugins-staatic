@@ -27,6 +27,7 @@ use Staatic\Crawler\CrawlUrlProvider\CrawlUrlProviderCollection;
 use Staatic\Crawler\CrawlUrlProvider\CrawlUrlProviderInterface;
 use Staatic\Crawler\Event;
 use Staatic\Crawler\Event\EventInterface;
+use Staatic\Crawler\Exception\CrawlAbandonedException;
 use Staatic\Crawler\KnownUrlsContainer\KnownUrlsContainerInterface;
 use Staatic\Crawler\ResponseHandler\ResponseHandlerInterface;
 use Staatic\Crawler\UrlTransformer\UrlTransformation;
@@ -54,6 +55,8 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
      */
     private $crawlOptions;
     use LoggerAwareTrait;
+    public const MAX_RECOVERIES = 3;
+    private const MAX_URLS_NAMED = 5;
     /**
      * @var SplObjectStorage
      */
@@ -134,6 +137,7 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
     }
     public function crawl(): int
     {
+        $this->recoverClaims();
         $this->notifyStartsCrawling();
         foreach ($this->crawlOptions->responseFulfilledHandlers() as $responseHandler) {
             if ($responseHandler instanceof LoggerAwareInterface) {
@@ -155,10 +159,43 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
         }
         return $this->numCrawlProcessed;
     }
+    private function recoverClaims(): void
+    {
+        [$putBack, $givenUp] = $this->crawlQueue->recoverClaims(self::MAX_RECOVERIES);
+        if ($givenUp !== []) {
+            throw new CrawlAbandonedException(sprintf('Gave up on %d URL(s) because the crawl process stopped or ran out of time each time while they were being requested (%d times): %s. To try: raise "Publication Task Timeout" or lower "HTTP Concurrency" under Staatic > Settings > Advanced, then start the publication again.', count($givenUp), self::MAX_RECOVERIES, implode(', ', array_map(function (CrawlUrl $crawlUrl) {
+                return (string) $crawlUrl->url();
+            }, $givenUp))));
+        }
+        if ($putBack !== []) {
+            $this->logger->notice(sprintf('Crawling %d URL(s) again that an earlier crawl process was requesting when it stopped: %s', count($putBack), self::describeUrls($putBack)));
+        }
+    }
+    private static function describeUrls(array $crawlUrls): string
+    {
+        $named = array_map(function (CrawlUrl $crawlUrl) {
+            return (string) $crawlUrl->url();
+        }, array_slice($crawlUrls, 0, self::MAX_URLS_NAMED));
+        $description = implode(', ', $named);
+        if (count($crawlUrls) > self::MAX_URLS_NAMED) {
+            $description .= sprintf(' and %d more', count($crawlUrls) - self::MAX_URLS_NAMED);
+        }
+        return $description;
+    }
     private function crawlLoop(): void
     {
         while (!$this->isFinishedCrawling() && !$this->maxCrawlsReached() && !$this->deadlineReached()) {
+            $numCrawlProcessedBefore = $this->numCrawlProcessed;
             $this->startCrawlQueue();
+            if ($this->numCrawlProcessed > $numCrawlProcessedBefore) {
+                continue;
+            }
+            if ($this->isFinishedCrawling() || $this->maxCrawlsReached() || $this->deadlineReached()) {
+                break;
+            }
+            $this->logger->info(sprintf('Waiting for %d URL(s) that another crawl process is still requesting', count($this->crawlQueue)));
+            sleep(1);
+            return;
         }
     }
     private function maxCrawlsReached(): bool
@@ -212,14 +249,13 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
         if ($this->knownUrlsContainer->isKnown($normalizedUrl)) {
             return;
         }
-        $this->knownUrlsContainer->add($normalizedUrl);
         $crawlUrl = $crawlUrl->withNormalizedUrl($normalizedUrl);
         $maxDepth = $this->shouldIgnoreMaxDepth($crawlUrl) ? null : $this->crawlOptions->maxDepth();
-        if ($maxDepth !== null && $crawlUrl->depthLevel() >= $maxDepth) {
-            return;
+        if ($maxDepth === null || $crawlUrl->depthLevel() < $maxDepth) {
+            $priority = $this->determineCrawlUrlPriority($crawlUrl);
+            $this->crawlQueue->enqueue($crawlUrl, $priority);
         }
-        $priority = $this->determineCrawlUrlPriority($crawlUrl);
-        $this->crawlQueue->enqueue($crawlUrl, $priority);
+        $this->knownUrlsContainer->add($normalizedUrl);
     }
     private function flushKnownUrls(): void
     {
@@ -279,6 +315,9 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
                 return;
             }
             foreach ($crawlUrls as $crawlUrl) {
+                if (isset($this->pendingCrawlsById[$crawlUrl->id()])) {
+                    continue;
+                }
                 $this->pendingCrawlsById[$crawlUrl->id()] = PendingCrawl::create($crawlUrl);
                 $this->numCrawlProcessed++;
                 $this->logger->debug("Preparing request for '{$crawlUrl->url()}'", ['crawlUrlId' => $crawlUrl->id()]);
@@ -296,7 +335,9 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
             $crawlUrl = $this->responseFulfilledHandlerChain->handle($crawlUrl);
         }
         $this->flushKnownUrls();
-        $this->notifyCrawlRequestFulfilled($crawlUrl);
+        $this->recordOutcome($pendingCrawl->crawlUrl(), function () use ($crawlUrl) {
+            $this->notifyCrawlRequestFulfilled($crawlUrl);
+        });
     }
     private function notifyCrawlRequestFulfilled(CrawlUrl $crawlUrl): void
     {
@@ -321,7 +362,16 @@ final class Crawler implements CrawlerInterface, LoggerAwareInterface
             $crawlUrl = $this->responseRejectedHandlerChain->handle($crawlUrl);
         }
         $this->flushKnownUrls();
-        $this->notifyCrawlRequestRejected($crawlUrl, $transferException);
+        $this->recordOutcome($pendingCrawl->crawlUrl(), function () use ($crawlUrl, $transferException) {
+            $this->notifyCrawlRequestRejected($crawlUrl, $transferException);
+        });
+    }
+    private function recordOutcome(CrawlUrl $crawlUrl, callable $notifyObservers): void
+    {
+        if ($this->crawlQueue->recordOutcome($crawlUrl, $notifyObservers)) {
+            return;
+        }
+        $this->logger->info(sprintf("Skipped the result for '%s': another crawl process has taken over this URL", $crawlUrl->url()));
     }
     private function shouldProcessNotFoundResponse(CrawlUrl $crawlUrl, Throwable $transferException): bool
     {

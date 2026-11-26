@@ -5,25 +5,33 @@ namespace Staatic\Crawler\CrawlQueue;
 use Staatic\Vendor\Psr\Log\LoggerAwareInterface;
 use Staatic\Vendor\Psr\Log\LoggerAwareTrait;
 use Staatic\Vendor\Psr\Log\NullLogger;
-use RuntimeException;
-use SplPriorityQueue;
 use Staatic\Crawler\CrawlUrl;
+use Staatic\Crawler\Exception\CrawlQueueExhaustedException;
 class InMemoryCrawlQueue implements CrawlQueueInterface, LoggerAwareInterface
 {
     use LoggerAwareTrait;
     /**
-     * @var SplPriorityQueue
+     * @var InMemoryCrawlQueueStore
      */
-    private $decoratedQueue;
-    public function __construct()
+    private $store;
+    /**
+     * @var string
+     */
+    private $claimToken;
+    /**
+     * @var bool
+     */
+    private $claimsRecovered = \false;
+    public function __construct(?InMemoryCrawlQueueStore $store = null)
     {
         $this->logger = new NullLogger();
-        $this->decoratedQueue = new SplPriorityQueue();
+        $this->store = $store ?? new InMemoryCrawlQueueStore();
+        $this->claimToken = bin2hex(random_bytes(16));
     }
     public function clear(): void
     {
         $this->logger->debug('Clearing crawl queue');
-        $this->decoratedQueue = new SplPriorityQueue();
+        $this->store->clear();
     }
     /**
      * @param CrawlUrl $crawlUrl
@@ -32,14 +40,14 @@ class InMemoryCrawlQueue implements CrawlQueueInterface, LoggerAwareInterface
     public function enqueue($crawlUrl, $priority): void
     {
         $this->logger->debug("Enqueueing crawl url '{$crawlUrl->url()}' (priority {$priority})", ['crawlUrlId' => $crawlUrl->id()]);
-        $this->decoratedQueue->insert($crawlUrl, $priority);
+        $this->store->enqueue($crawlUrl, $priority);
     }
     public function dequeue(): CrawlUrl
     {
-        if (!$this->decoratedQueue->valid()) {
-            throw new RuntimeException('Unable to dequeue; queue was empty');
+        $crawlUrl = $this->store->claim($this->claimToken);
+        if ($crawlUrl === null) {
+            throw new CrawlQueueExhaustedException('Unable to dequeue; queue was empty');
         }
-        $crawlUrl = $this->decoratedQueue->extract();
         $this->logger->debug("Dequeued crawl url '{$crawlUrl->url()}'", ['crawlUrlId' => $crawlUrl->id()]);
         return $crawlUrl;
     }
@@ -49,7 +57,7 @@ class InMemoryCrawlQueue implements CrawlQueueInterface, LoggerAwareInterface
     public function dequeueMany($limit): array
     {
         $crawlUrls = [];
-        while ($limit > 0 && $this->decoratedQueue->valid()) {
+        while ($limit > 0 && $this->store->hasUnclaimed()) {
             $crawlUrls[] = $this->dequeue();
             $limit--;
         }
@@ -57,10 +65,38 @@ class InMemoryCrawlQueue implements CrawlQueueInterface, LoggerAwareInterface
     }
     public function isEmpty(): bool
     {
-        return !$this->decoratedQueue->valid();
+        return $this->store->count() === 0;
+    }
+    /**
+     * @param CrawlUrl $crawlUrl
+     * @param callable $record
+     */
+    public function recordOutcome($crawlUrl, $record): bool
+    {
+        if (!$this->store->holdsClaim($crawlUrl->id(), $this->claimToken)) {
+            return \false;
+        }
+        $record();
+        $this->store->complete($crawlUrl->id(), $this->claimToken);
+        return \true;
+    }
+    /**
+     * @param int $maxRecoveries
+     */
+    public function recoverClaims($maxRecoveries): array
+    {
+        if ($this->claimsRecovered) {
+            return [[], []];
+        }
+        $this->claimsRecovered = \true;
+        return $this->store->recover($this->claimToken, $maxRecoveries);
+    }
+    public function hasUnclaimed(): bool
+    {
+        return $this->store->hasUnclaimed();
     }
     public function count(): int
     {
-        return $this->decoratedQueue->count();
+        return $this->store->count();
     }
 }

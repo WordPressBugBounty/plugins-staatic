@@ -18,6 +18,9 @@ class AdditionalPaths
         $value = self::convertLegacyFormat($value);
         $wordpressPath = wp_normalize_path(WordpressEnv::getWordpressPath());
         $wordpressUrlPath = WordpressEnv::getWordpressUrlPath();
+        // Compared as real paths, so ".", "./", "wp-content/..", extra slashes and symbolic links
+        // cannot pass the WordPress installation directory off as another path.
+        $realWordpressPath = self::comparablePath(realpath($wordpressPath) ?: $wordpressPath);
         $newValue = $resolvedValue = [];
         $errors = new WP_Error();
         foreach (explode("\n", (string) $value) as $line) {
@@ -31,7 +34,8 @@ class AdditionalPaths
                 continue;
             }
             $absolutePath = self::isAbsolutePath($path) ? $path : "{$wordpressPath}/{$path}";
-            if (realpath($absolutePath) === \false) {
+            $realPath = realpath($absolutePath);
+            if ($realPath === \false) {
                 $errors->add('invalid_additional_path', sprintf(
                     /* translators: 1: Additional path. */
                     __('Path "%1$s" is not readable.', 'staatic'),
@@ -42,7 +46,7 @@ class AdditionalPaths
                 continue;
             }
             $normalizedPath = wp_normalize_path($absolutePath);
-            if (untrailingslashit($normalizedPath) === untrailingslashit($wordpressPath)) {
+            if (self::comparablePath($realPath) === $realWordpressPath) {
                 $errors->add('invalid_additional_path', sprintf(
                     /* translators: 1: Additional path. */
                     __('Path "%1$s" is the WordPress installation directory.', 'staatic'),
@@ -86,6 +90,14 @@ class AdditionalPaths
             'resolvedValue' => array_values($resolvedValue),
             'errors' => $errors
         ];
+    }
+
+    private static function comparablePath(string $path): string
+    {
+        $path = untrailingslashit(wp_normalize_path($path));
+
+        // Windows paths are case-insensitive.
+        return \DIRECTORY_SEPARATOR === '\\' ? strtolower($path) : $path;
     }
 
     private static function isAbsolutePath(string $path): bool
