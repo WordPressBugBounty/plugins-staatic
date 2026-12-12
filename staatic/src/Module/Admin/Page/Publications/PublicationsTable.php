@@ -162,7 +162,7 @@ class PublicationsTable extends AbstractListTable
 
     private function canRedeployPublication(Publication $publication): bool
     {
-        return $publication->build()->isFinishedCrawling();
+        return $publication->hasCompleteBuild();
     }
 
     private function canDeletePublication(Publication $publication): bool

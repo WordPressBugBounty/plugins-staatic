@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Staatic\WordPress\Factory;
 
 use Staatic\Vendor\GuzzleHttp\ClientInterface;
+use Staatic\Vendor\Psr\Http\Message\UriInterface;
 use Staatic\Vendor\Psr\Log\LoggerAwareInterface;
 use Staatic\Vendor\Psr\Log\LoggerInterface;
 use Staatic\Crawler\CrawlOptions;
@@ -18,6 +19,7 @@ use Staatic\Crawler\CrawlUrlProvider\EntryCrawlUrlProvider;
 use Staatic\Crawler\CrawlUrlProvider\PageNotFoundCrawlUrlProvider;
 use Staatic\Crawler\Crawler;
 use Staatic\Crawler\KnownUrlsContainer\KnownUrlsContainerInterface;
+use Staatic\Crawler\UrlTransformer\CallbackUrlTransformer;
 use Staatic\Crawler\UrlTransformer\UrlTransformerInterface;
 use Staatic\Framework\Build;
 use Staatic\Framework\BuildRepository\BuildRepositoryInterface;
@@ -420,7 +422,7 @@ final class StaticGeneratorFactory
             // Fallback URL transformer is only supported when entry URL and destination URL have a different
             // host; otherwise transformations could occur multiple times, messing up the end result.
             $transformers[] = new FallbackUrlTransformer(
-                $this->urlTransformer,
+                $this->fallbackUrlTransformer(),
                 $this->build->entryUrl()->getPath(),
                 $this->extendedUrlContext
             );
@@ -434,6 +436,39 @@ final class StaticGeneratorFactory
         }
 
         return new TransformerCollection($transformers);
+    }
+
+    /**
+     * The fallback URL transformer rewrites what the crawl's URL extractors leave alone: URLs in
+     * places they do not know (JSON in data attributes, <track src>, plain text) and URLs the
+     * crawl profile excludes, which the extractors only make absolute. With "Enforce lowercase
+     * URLs" on, the crawl stores every URL it crawls under its lowercased form, so a URL the crawl
+     * profile would crawl is transformed through the profile, lowercasing included, and points at
+     * that file. An excluded URL keeps its case, as the extractors leave it: whatever serves it,
+     * such as symlinked uploads, was not stored by the crawl.
+     */
+    private function fallbackUrlTransformer(): UrlTransformerInterface
+    {
+        $urlTransformer = $this->urlTransformer;
+        if (!get_option('staatic_crawler_lowercase_urls')) {
+            return $urlTransformer;
+        }
+        $crawlProfile = $this->crawlProfile;
+
+        return new CallbackUrlTransformer(function (UriInterface $url, ?UriInterface $foundOnUrl, array $context) use (
+            $crawlProfile,
+            $urlTransformer
+        ) {
+            return $crawlProfile->shouldCrawl($url, $context) ? $crawlProfile->transformUrl(
+                $url,
+                $foundOnUrl,
+                $context
+            ) : $urlTransformer->transform(
+                $url,
+                $foundOnUrl,
+                $context
+            );
+        });
     }
 
     private function createPostProcessors(): PostProcessorCollection

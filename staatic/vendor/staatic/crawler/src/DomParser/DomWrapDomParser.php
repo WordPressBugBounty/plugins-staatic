@@ -13,7 +13,7 @@ final class DomWrapDomParser implements DomParserInterface
      */
     public function documentFromHtml($html)
     {
-        $document = new Document();
+        $document = new DomWrapDocument();
         $document->loadHTML($html, \LIBXML_NOERROR | self::HTML_PARSE_RECOVER);
         return $document;
     }

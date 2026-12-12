@@ -25,7 +25,7 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
      */
     private $subnets;
     /**
-     * @param string|mixed[] $subnets
+     * @param string|mixed[]|null $subnets
      */
     public function __construct(HttpClientInterface $client, $subnets = null)
     {

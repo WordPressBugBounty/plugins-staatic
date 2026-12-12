@@ -11,7 +11,7 @@ class ClosureLoader extends Loader
      * @var ContainerBuilder
      */
     private $container;
-    public function __construct(ContainerBuilder $container, string $env = null)
+    public function __construct(ContainerBuilder $container, ?string $env = null)
     {
         $this->container = $container;
         parent::__construct($env);

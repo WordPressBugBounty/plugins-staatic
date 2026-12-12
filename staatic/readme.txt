@@ -1,7 +1,7 @@
 === Staatic - Static Site Generator for WordPress ===
 Contributors: staatic
 Tags: performance, seo, security, static, speed
-Stable tag: 1.15.2
+Stable tag: 1.16.0
 Tested up to: 7.2
 Requires at least: 5.0
 Requires PHP: 7.1
@@ -120,6 +120,31 @@ For commercial support, Staatic Premium, or Staatic Cloud questions, you can als
 3. Configure build, deployment, and advanced publication settings for your site.
 
 == Changelog ==
+
+= 1.16.0 =
+
+Release date: December 12th, 2026.
+
+**Improvements**
+
+* Removes PHP 8.4 and 8.5 deprecation notices.
+* Renames the `NAMESPACE` constant of the REST endpoint classes to `REST_NAMESPACE` for PHP 8.6.
+* Updates the bundled Guzzle and phpseclib libraries.
+
+**Bug Fixes**
+
+* Fixes files being deleted from Amazon S3, SFTP or GitHub when a publication was processed by two background processes at the same time.
+* Fixes publications to Amazon S3 failing with an endpoint placeholder such as `%region%`.
+* Fixes publications to Amazon S3 failing on PHP 7.1 and on servers without the cURL extension.
+* Fixes publications failing on sites with an internationalized (non-ASCII) domain name.
+* Fixes publications to SFTP finishing without an error when the server refused the login, a file upload or a file deletion.
+* Fixes changed and leftover files staying on the server after an interrupted publication to SFTP.
+* Fixes a redirect on Amazon S3 keeping its old target when only the target changed. This needs the `s3:GetObject` permission for the access key; without it, such a redirect keeps its old target and the publication log shows a warning.
+* Fixes redirects showing a blank page when deploying to GitHub, SFTP or Zipfile: they are now pages that forward the visitor, as with the Local Directory method.
+* Fixes Elementor background videos, subtitle tracks and other full URLs in data attributes not loading when the Enforce lowercase URLs setting is enabled.
+* Prevents conflicts with other plugins that bundle the same PHP libraries.
+* Keeps function arguments, which can hold parts of credentials, out of the error details in the publication log.
+* Restricts the database upgrade error notice and its retry and reset actions to users who can manage Staatic settings or site options. Thanks to kta1kri for the report.
 
 = 1.15.2 =
 

@@ -26,7 +26,7 @@ final class TraceableHttpClient implements HttpClientInterface, ResetInterface, 
      * @var ArrayObject
      */
     private $tracedRequests;
-    public function __construct(HttpClientInterface $client, Stopwatch $stopwatch = null)
+    public function __construct(HttpClientInterface $client, ?Stopwatch $stopwatch = null)
     {
         $this->client = $client;
         $this->stopwatch = $stopwatch;

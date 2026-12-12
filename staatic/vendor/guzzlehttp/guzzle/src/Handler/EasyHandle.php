@@ -3,6 +3,7 @@
 namespace Staatic\Vendor\GuzzleHttp\Handler;
 
 use BadMethodCallException;
+use Staatic\Vendor\GuzzleHttp\Psr7;
 use Staatic\Vendor\GuzzleHttp\Psr7\Response;
 use Staatic\Vendor\GuzzleHttp\Utils;
 use Staatic\Vendor\Psr\Http\Message\RequestInterface;
@@ -13,26 +14,36 @@ final class EasyHandle
     public $handle;
     public $sink;
     public $headers = [];
+    public $trailers = [];
+    public $usesPipewait = \false;
+    public $sendsBody = \false;
     public $response;
+    public $clearedResponse;
+    public $responseStartCode = 0;
     public $request;
     public $options = [];
     public $errno = 0;
+    public $bodyRewindPending = \false;
+    public $bodyRewindSkipped = \false;
+    public $effectiveProxy;
+    public $proxyTunnelSignature;
     public $onHeadersException;
+    public $callbackException;
     public $createResponseException;
     public function createResponse(): void
     {
+        $this->response = null;
         [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($this->headers);
         $normalizedKeys = Utils::normalizeHeaderKeys($headers);
-        if (!empty($this->options['decode_content']) && isset($normalizedKeys['content-encoding'])) {
+        if (isset($this->options['decode_content']) && $this->options['decode_content'] !== \false && isset($normalizedKeys['content-encoding'])) {
             $headers['x-encoded-content-encoding'] = $headers[$normalizedKeys['content-encoding']];
             unset($headers[$normalizedKeys['content-encoding']]);
             if (isset($normalizedKeys['content-length'])) {
                 $headers['x-encoded-content-length'] = $headers[$normalizedKeys['content-length']];
-                $bodyLength = (int) $this->sink->getSize();
-                if ($bodyLength) {
-                    $headers[$normalizedKeys['content-length']] = $bodyLength;
-                } else {
-                    unset($headers[$normalizedKeys['content-length']]);
+                foreach (\array_keys($headers) as $name) {
+                    if (Psr7\Utils::caselessEquals((string) $name, 'Content-Length')) {
+                        unset($headers[$name]);
+                    }
                 }
             }
         }

@@ -5,15 +5,14 @@ namespace Staatic\Vendor\GuzzleHttp\Psr7;
 
 use JsonSerializable;
 use InvalidArgumentException;
+use RuntimeException;
 use Staatic\Vendor\GuzzleHttp\Psr7\Exception\MalformedUriException;
 use Staatic\Vendor\Psr\Http\Message\UriInterface;
 class Uri implements UriInterface, JsonSerializable
 {
     private const HTTP_DEFAULT_HOST = 'localhost';
     private const DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ftp' => 21, 'gopher' => 70, 'nntp' => 119, 'news' => 119, 'telnet' => 23, 'tn3270' => 23, 'imap' => 143, 'pop' => 110, 'ldap' => 389];
-    private const CHAR_UNRESERVED = 'a-zA-Z0-9_\-\.~';
-    private const CHAR_SUB_DELIMS = '!\$&\'\(\)\*\+,;=';
-    private const QUERY_SEPARATORS_REPLACEMENT = ['=' => '%3D', '&' => '%26'];
+    private const QUERY_SEPARATORS_REPLACEMENT = ['=' => '%3D', '&' => '%26', '+' => '%2B'];
     private $scheme = '';
     private $userInfo = '';
     private $host = '';
@@ -21,7 +20,6 @@ class Uri implements UriInterface, JsonSerializable
     private $path = '';
     private $query = '';
     private $fragment = '';
-    private $composedComponents;
     public function __construct(string $uri = '')
     {
         if ($uri !== '') {
@@ -29,31 +27,75 @@ class Uri implements UriInterface, JsonSerializable
             if ($parts === \false) {
                 throw new MalformedUriException("Unable to parse URI: {$uri}");
             }
-            $this->applyParts($parts);
+            try {
+                $this->applyParts($parts);
+            } catch (MalformedUriException $e) {
+                throw $e;
+            } catch (InvalidArgumentException $e) {
+                throw new MalformedUriException($e->getMessage(), 0, $e);
+            }
         }
     }
     private static function parse(string $url)
     {
+        if (self::isPathNoSchemeReference($url)) {
+            return self::parsePathNoSchemeReference($url);
+        }
         $prefix = '';
-        if (preg_match('%^(.*://\[[0-9:a-f]+\])(.*?)$%', $url, $matches)) {
+        $ipv6Prefix = preg_match('%\A([0-9A-Za-z+.-]+://\[[^\]\x00-\x20\x7F/?#@]+\])(.*)\z%s', $url, $matches);
+        if ($ipv6Prefix === \false) {
+            return \false;
+        }
+        if ($ipv6Prefix === 1) {
+            $suffix = $matches[2];
+            if (preg_match('%\A(?::[0-9]*)?(?:[/?#].*)?\z%s', $suffix) !== 1) {
+                return \false;
+            }
             $prefix = $matches[1];
-            $url = $matches[2];
+            $url = $suffix;
         }
         $encodedUrl = preg_replace_callback('%[^:/@?&=#]+%usD', static function ($matches) {
             return urlencode($matches[0]);
         }, $url);
-        $result = parse_url($prefix . $encodedUrl);
+        if ($encodedUrl === null) {
+            return \false;
+        }
+        $encodedUrl = $prefix . $encodedUrl;
+        $placeholder = $encodedUrl[0] === '/' ? 'x:' : '';
+        $result = parse_url($placeholder . $encodedUrl);
         if ($result === \false) {
             return \false;
         }
+        if ($placeholder !== '') {
+            unset($result['scheme']);
+        }
         return array_map('urldecode', $result);
+    }
+    private static function isPathNoSchemeReference(string $url): bool
+    {
+        if ($url === '' || $url[0] === '/' || $url[0] === '?' || $url[0] === '#') {
+            return \false;
+        }
+        $firstSegment = substr($url, 0, strcspn($url, '/?#'));
+        return strpos($firstSegment, ':') === \false;
+    }
+    private static function parsePathNoSchemeReference(string $url): array
+    {
+        $parts = [];
+        if (\false !== $fragmentPosition = strpos($url, '#')) {
+            $parts['fragment'] = substr($url, $fragmentPosition + 1);
+            $url = substr($url, 0, $fragmentPosition);
+        }
+        if (\false !== $queryPosition = strpos($url, '?')) {
+            $parts['query'] = substr($url, $queryPosition + 1);
+            $url = substr($url, 0, $queryPosition);
+        }
+        $parts['path'] = $url;
+        return $parts;
     }
     public function __toString(): string
     {
-        if ($this->composedComponents === null) {
-            $this->composedComponents = self::composeComponents($this->scheme, $this->getAuthority(), $this->path, $this->query, $this->fragment);
-        }
-        return $this->composedComponents;
+        return self::composeComponents($this->scheme, $this->getAuthority(), $this->path, $this->query, $this->fragment);
     }
     /**
      * @param string|null $scheme
@@ -158,9 +200,19 @@ class Uri implements UriInterface, JsonSerializable
     {
         $result = self::getFilteredQueryString($uri, array_keys($keyValueArray));
         foreach ($keyValueArray as $key => $value) {
-            $result[] = self::generateQueryString((string) $key, $value !== null ? (string) $value : null);
+            $result[] = self::generateQueryString((string) $key, $value !== null ? self::stringifyQueryValue($value) : null);
         }
         return $uri->withQuery(implode('&', $result));
+    }
+    private static function stringifyQueryValue($value): string
+    {
+        if (!is_string($value)) {
+            \trigger_deprecation('guzzlehttp/psr7', '2.12', 'Passing %s to Uri::withQueryValues() is deprecated; cast it to a string. guzzlehttp/psr7 3.0 will only accept string or null query values.', \gettype($value));
+            if (is_float($value) && !is_finite($value)) {
+                return is_nan($value) ? 'NAN' : ($value > 0 ? 'INF' : '-INF');
+            }
+        }
+        return (string) $value;
     }
     /**
      * @param mixed[] $parts
@@ -168,9 +220,40 @@ class Uri implements UriInterface, JsonSerializable
     public static function fromParts($parts): UriInterface
     {
         $uri = new self();
-        $uri->applyParts($parts);
-        $uri->validateState();
+        try {
+            $uri->applyParts($parts);
+            $uri->validateState();
+        } catch (MalformedUriException $e) {
+            throw $e;
+        } catch (InvalidArgumentException $e) {
+            throw new MalformedUriException($e->getMessage(), 0, $e);
+        }
         return $uri;
+    }
+    /**
+     * @param string $host
+     */
+    public static function assertValidHost($host): void
+    {
+        if ($host === '') {
+            return;
+        }
+        $invalidHost = preg_match('/[\x00-\x20\x7F\/\?#@\\\\]/', $host);
+        if ($invalidHost === \false) {
+            throw new RuntimeException('Unable to validate URI host: ' . preg_last_error_msg());
+        }
+        if ($invalidHost === 1) {
+            throw new InvalidArgumentException(sprintf('Invalid host: "%s"', $host));
+        }
+        if (strpos($host, '[') !== \false || strpos($host, ']') !== \false) {
+            if ($host[0] !== '[' || strpos($host, ']') !== strlen($host) - 1) {
+                throw new InvalidArgumentException(sprintf('Invalid host: "%s"', $host));
+            }
+            return;
+        }
+        if (strpos($host, ':') !== \false) {
+            throw new InvalidArgumentException(sprintf('Invalid host: "%s"', $host));
+        }
     }
     public function getScheme(): string
     {
@@ -219,7 +302,6 @@ class Uri implements UriInterface, JsonSerializable
         }
         $new = clone $this;
         $new->scheme = $scheme;
-        $new->composedComponents = null;
         $new->removeDefaultPort();
         $new->validateState();
         return $new;
@@ -235,7 +317,6 @@ class Uri implements UriInterface, JsonSerializable
         }
         $new = clone $this;
         $new->userInfo = $info;
-        $new->composedComponents = null;
         $new->validateState();
         return $new;
     }
@@ -247,19 +328,20 @@ class Uri implements UriInterface, JsonSerializable
         }
         $new = clone $this;
         $new->host = $host;
-        $new->composedComponents = null;
         $new->validateState();
         return $new;
     }
     public function withPort($port): UriInterface
     {
+        if ($port !== null && !\is_int($port)) {
+            \trigger_deprecation('guzzlehttp/psr7', '2.11', 'Passing %s to UriInterface::withPort() is deprecated; guzzlehttp/psr7 3.0 requires int|null.', \get_debug_type($port));
+        }
         $port = $this->filterPort($port);
         if ($this->port === $port) {
             return $this;
         }
         $new = clone $this;
         $new->port = $port;
-        $new->composedComponents = null;
         $new->removeDefaultPort();
         $new->validateState();
         return $new;
@@ -272,7 +354,6 @@ class Uri implements UriInterface, JsonSerializable
         }
         $new = clone $this;
         $new->path = $path;
-        $new->composedComponents = null;
         $new->validateState();
         return $new;
     }
@@ -284,7 +365,6 @@ class Uri implements UriInterface, JsonSerializable
         }
         $new = clone $this;
         $new->query = $query;
-        $new->composedComponents = null;
         return $new;
     }
     public function withFragment($fragment): UriInterface
@@ -295,7 +375,6 @@ class Uri implements UriInterface, JsonSerializable
         }
         $new = clone $this;
         $new->fragment = $fragment;
-        $new->composedComponents = null;
         return $new;
     }
     public function jsonSerialize(): string
@@ -321,21 +400,27 @@ class Uri implements UriInterface, JsonSerializable
         if (!is_string($scheme)) {
             throw new InvalidArgumentException('Scheme must be a string');
         }
-        return \strtr($scheme, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+        $scheme = Utils::asciiToLower($scheme);
+        if ($scheme !== '' && !preg_match('/^[a-z][a-z0-9.+-]*$/D', $scheme)) {
+            \trigger_deprecation('guzzlehttp/psr7', '2.11', 'Passing "%s" as a URI scheme is deprecated; guzzlehttp/psr7 3.0 requires URI schemes to match RFC 3986 syntax and begin with a letter.', $scheme);
+        }
+        return $scheme;
     }
     private function filterUserInfoComponent($component): string
     {
         if (!is_string($component)) {
             throw new InvalidArgumentException('User info must be a string');
         }
-        return preg_replace_callback('/(?:[^%' . self::CHAR_UNRESERVED . self::CHAR_SUB_DELIMS . ']+|%(?![A-Fa-f0-9]{2}))/', [$this, 'rawurlencodeMatchZero'], $component);
+        return $this->filterComponent('/(?:[^%' . Rfc3986::CHAR_UNRESERVED . Rfc3986::CHAR_SUB_DELIMS . ']+|%(?![A-Fa-f0-9]{2}))/', $component, 'Unable to filter URI user info');
     }
     private function filterHost($host): string
     {
         if (!is_string($host)) {
             throw new InvalidArgumentException('Host must be a string');
         }
-        return \strtr($host, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+        $host = Utils::asciiToLower($host);
+        self::assertValidHost($host);
+        return $host;
     }
     private function filterPort($port): ?int
     {
@@ -380,14 +465,22 @@ class Uri implements UriInterface, JsonSerializable
         if (!is_string($path)) {
             throw new InvalidArgumentException('Path must be a string');
         }
-        return preg_replace_callback('/(?:[^' . self::CHAR_UNRESERVED . self::CHAR_SUB_DELIMS . '%:@\/]++|%(?![A-Fa-f0-9]{2}))/', [$this, 'rawurlencodeMatchZero'], $path);
+        return $this->filterComponent('/(?:[^' . Rfc3986::CHAR_UNRESERVED . Rfc3986::CHAR_SUB_DELIMS . '%:@\/]++|%(?![A-Fa-f0-9]{2}))/', $path, 'Unable to filter URI path');
     }
     private function filterQueryAndFragment($str): string
     {
         if (!is_string($str)) {
             throw new InvalidArgumentException('Query and fragment must be a string');
         }
-        return preg_replace_callback('/(?:[^' . self::CHAR_UNRESERVED . self::CHAR_SUB_DELIMS . '%:@\/\?]++|%(?![A-Fa-f0-9]{2}))/', [$this, 'rawurlencodeMatchZero'], $str);
+        return $this->filterComponent('/(?:[^' . Rfc3986::CHAR_UNRESERVED . Rfc3986::CHAR_SUB_DELIMS . '%:@\/\?]++|%(?![A-Fa-f0-9]{2}))/', $str, 'Unable to filter URI query or fragment');
+    }
+    private function filterComponent(string $pattern, string $component, string $context): string
+    {
+        $filtered = preg_replace_callback($pattern, [$this, 'rawurlencodeMatchZero'], $component);
+        if ($filtered === null) {
+            throw new RuntimeException($context . ': ' . preg_last_error_msg());
+        }
+        return $filtered;
     }
     private function rawurlencodeMatchZero(array $match): string
     {

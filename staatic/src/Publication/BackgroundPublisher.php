@@ -31,8 +31,15 @@ final class BackgroundPublisher extends WP_Background_Process
      */
     private $publicationTaskProvider;
 
+    /**
+     * @var RunnerLock
+     */
+    private $runnerLock;
+
     /** @var int Kept for third-party back-compat only; use ProcessTimeLimit::DEFAULT_PROCESS_TIME_LIMIT. */
     public const DEFAULT_PROCESS_TIME_LIMIT = ProcessTimeLimit::DEFAULT_PROCESS_TIME_LIMIT;
+
+    private const RUNNER_LOCK_WAIT_SECONDS = 20;
 
     /** @var int */
     protected $timeout;
@@ -67,15 +74,32 @@ final class BackgroundPublisher extends WP_Background_Process
      * @var string|null */
     private $dispatchChainId;
 
+    /**
+     * @var bool
+     */
+    private $hasRunnerLock = \false;
+
+    /**
+     * @var bool
+     */
+    private $useTransientLock = \false;
+
+    /**
+     * @var bool
+     */
+    private $bypassDispatchLock = \false;
+
     public function __construct(
         LoggerInterface $logger,
         PublicationRepository $publicationRepository,
-        PublicationTaskProvider $publicationTaskProvider
+        PublicationTaskProvider $publicationTaskProvider,
+        RunnerLock $runnerLock
     )
     {
         $this->logger = $logger;
         $this->publicationRepository = $publicationRepository;
         $this->publicationTaskProvider = $publicationTaskProvider;
+        $this->runnerLock = $runnerLock;
         if (is_multisite()) {
             $this->prefix = sprintf('%d_%s', get_current_blog_id(), $this->prefix);
         }
@@ -102,14 +126,15 @@ final class BackgroundPublisher extends WP_Background_Process
         $firstTask = $this->publicationTaskProvider->firstTask();
         $publication->markInProgress();
         $this->publicationRepository->update($publication);
-        // Only one publication is in progress at a time, so a lock or queued task left now belongs
-        // to one that ended without finishing (an uncaught error, a timeout, a forced cancel); its
-        // queued task would otherwise run first, against this publication.
-        if ($this->is_process_running()) {
-            $this->unlock_process();
-        }
+        // A queued task left by an earlier publication would run against this publication.
         $this->delete_all();
-        $this->push_to_queue($firstTask::name())->save()->dispatch();
+        $this->push_to_queue($firstTask::name())->save();
+        // The previous runner may still hold the lock while it finishes. The wake-up waits in handle().
+        // That runner removes its healthcheck event when it completes; a cron list cached earlier in this
+        // request would still show the event and dispatch() would then not schedule a new one.
+        wp_cache_delete('cron', 'options');
+        wp_cache_delete('alloptions', 'options');
+        $this->dispatch(\true);
 
         return \true;
     }
@@ -153,19 +178,114 @@ final class BackgroundPublisher extends WP_Background_Process
         $this->cancel_process();
         $publication->markCanceled();
         $this->publicationRepository->update($publication);
-        update_option('staatic_current_publication_id', '');
+        $this->publicationRepository->clearCurrentPublication($publication->id());
 
         return \true;
     }
 
-    /**
-     * Handle
-     *
-     * Pass each queue item to the task handler, while remaining
-     * within server memory and time limit constraints.
-     */
+    public function maybe_handle()
+    {
+        session_write_close();
+        check_ajax_referer($this->identifier, 'nonce');
+        $this->handle();
+
+        return $this->maybe_wp_die();
+    }
+
     protected function handle()
     {
+        $acquired = $this->runnerLock->acquire(self::RUNNER_LOCK_WAIT_SECONDS);
+        if ($acquired === \false) {
+            return;
+        }
+        $this->hasRunnerLock = $acquired === \true;
+        $this->useTransientLock = $acquired === null;
+        if ($this->hasRunnerLock) {
+            // The library normally ends the request with wp_die(), which bypasses finally.
+            register_shutdown_function([$this->runnerLock, 'release']);
+        }
+
+        try {
+            if ($this->useTransientLock && $this->runnerLock->isFree() === \false || parent::is_processing()) {
+                return;
+            }
+            // Keep the library's AJAX preflight under the lock, including cancellation cleanup.
+            if ($this->is_cancelled()) {
+                $this->clear_scheduled_event();
+                $this->delete_all();
+
+                return;
+            }
+            if ($this->is_paused()) {
+                $this->clear_scheduled_event();
+                $this->paused();
+
+                return;
+            }
+            if (!$this->is_queue_empty()) {
+                $this->runPass();
+            }
+        } finally {
+            $this->runnerLock->release();
+            $this->hasRunnerLock = \false;
+            $this->useTransientLock = \false;
+        }
+    }
+
+    public function is_processing()
+    {
+        if ($this->bypassDispatchLock) {
+            return \false;
+        }
+        if ($this->useTransientLock) {
+            return parent::is_processing();
+        }
+
+        return $this->runnerLock->isFree() === \false || parent::is_processing();
+    }
+
+    public function dispatch($force = \false)
+    {
+        // The continuation may arrive before this pass releases the lock and can wait in handle().
+        $previousBypass = $this->bypassDispatchLock;
+        $this->bypassDispatchLock = $force || $this->hasRunnerLock;
+
+        try {
+            return parent::dispatch();
+        } finally {
+            $this->bypassDispatchLock = $previousBypass;
+        }
+    }
+
+    public function lock_process($reset_start_time = \true)
+    {
+        if ($this->useTransientLock) {
+            parent::lock_process($reset_start_time);
+        } elseif ($reset_start_time) {
+            // A named-lock pass only sets the library's clock, leaving the transient for fallback passes.
+            $this->start_time = time();
+        }
+    }
+
+    protected function unlock_process()
+    {
+        if ($this->useTransientLock) {
+            return parent::unlock_process();
+        }
+
+        return $this;
+    }
+
+    private function runPass(): void
+    {
+        if ($this->useTransientLock) {
+            $this->logger->warning(
+                __('Could not acquire a database lock for the background publisher. Using the timed process lock for this pass.', 'staatic'),
+                [
+                'publicationId' => get_option('staatic_current_publication_id')
+            ]
+            );
+        }
         $this->timeout = apply_filters(
             'staatic_publication_task_timeout',
             (int) get_option('staatic_background_process_timeout')
@@ -177,6 +297,7 @@ final class BackgroundPublisher extends WP_Background_Process
             $this->setTimeLimitSuccess = \true;
             add_filter("{$this->identifier}_default_time_limit", [$this, 'processTimeLimit']);
         }
+        $this->publication = null;
         parent::handle();
     }
 
@@ -212,6 +333,7 @@ final class BackgroundPublisher extends WP_Background_Process
      */
     protected function task($taskName)
     {
+        $this->verifyRunnerLock($taskName);
         $publicationId = get_option('staatic_current_publication_id');
         if (!$publicationId) {
             $this->logger->critical(sprintf(
@@ -230,6 +352,7 @@ final class BackgroundPublisher extends WP_Background_Process
             ]);
         }
         $this->publication = $this->publicationRepository->find($publicationId);
+        $this->verifyRunnerLock($taskName);
         if ($this->publication === null) {
             $this->logger->critical(sprintf(
                 /* translators: %s: Publication ID, %2$s: Publication task. */
@@ -329,6 +452,20 @@ final class BackgroundPublisher extends WP_Background_Process
         return \false;
     }
 
+    private function verifyRunnerLock(string $taskName): void
+    {
+        if (!$this->hasRunnerLock || $this->runnerLock->isHeldByThisConnection()) {
+            return;
+        }
+        $this->logger->warning(__('The background publisher lost its database lock. Stopping this pass.', 'staatic'), [
+            'publicationId' => get_option('staatic_current_publication_id'),
+            'task' => $taskName
+        ]);
+        // Returning a task result would let the library update the batch and dispatch again.
+        wp_die();
+        exit;
+    }
+
     /**
      * Whether reaching this task a second time is a resumption rather than the aftermath of an
      * attempt that ended unexpectedly.
@@ -369,7 +506,7 @@ final class BackgroundPublisher extends WP_Background_Process
      */
     protected function handleFailure($failure): void
     {
-        update_option('staatic_current_publication_id', '');
+        $this->publicationRepository->clearCurrentPublication($this->publication->id());
         $this->publication->markFailed();
         $this->publicationRepository->update($this->publication);
         $this->logger->critical(sprintf(
@@ -390,7 +527,9 @@ final class BackgroundPublisher extends WP_Background_Process
     protected function complete()
     {
         parent::complete();
-        update_option('staatic_current_publication_id', '');
+        if ($this->publication !== null) {
+            $this->publicationRepository->clearCurrentPublication($this->publication->id());
+        }
     }
 
     /**

@@ -45,6 +45,7 @@ abstract class ASN1
     private static $filters;
     private static $location;
     private static $encoded;
+    private static $use64BitOIDHandling;
     const ANY_MAP = [self::TYPE_BOOLEAN => \true, self::TYPE_INTEGER => \true, self::TYPE_BIT_STRING => 'bitString', self::TYPE_OCTET_STRING => 'octetString', self::TYPE_NULL => 'null', self::TYPE_OBJECT_IDENTIFIER => 'objectIdentifier', self::TYPE_REAL => \true, self::TYPE_ENUMERATED => 'enumerated', self::TYPE_UTF8_STRING => 'utf8String', self::TYPE_NUMERIC_STRING => 'numericString', self::TYPE_PRINTABLE_STRING => 'printableString', self::TYPE_TELETEX_STRING => 'teletexString', self::TYPE_VIDEOTEX_STRING => 'videotexString', self::TYPE_IA5_STRING => 'ia5String', self::TYPE_UTC_TIME => 'utcTime', self::TYPE_GENERALIZED_TIME => 'generalTime', self::TYPE_GRAPHIC_STRING => 'graphicString', self::TYPE_VISIBLE_STRING => 'visibleString', self::TYPE_GENERAL_STRING => 'generalString', self::TYPE_UNIVERSAL_STRING => 'universalString', self::TYPE_BMP_STRING => 'bmpString'];
     const STRING_TYPE_SIZE = [self::TYPE_UTF8_STRING => 0, self::TYPE_BMP_STRING => 2, self::TYPE_UNIVERSAL_STRING => 4, self::TYPE_PRINTABLE_STRING => 1, self::TYPE_TELETEX_STRING => 1, self::TYPE_IA5_STRING => 1, self::TYPE_VISIBLE_STRING => 1];
     public static function decodeBER($encoded)
@@ -100,7 +101,7 @@ abstract class ASN1
             $encoded_pos += $length;
             $current += ['headerlength' => $length + 2];
             $start += $length;
-            extract(unpack('Nlength', substr(str_pad($temp, 4, chr(0), \STR_PAD_LEFT), -4)));
+            $length = unpack('Nlength', substr(str_pad($temp, 4, chr(0), \STR_PAD_LEFT), -4))['length'];
         } else {
             $current += ['headerlength' => 2];
         }
@@ -286,7 +287,7 @@ abstract class ASN1
             case $mapping['type'] == self::TYPE_CHOICE:
                 foreach ($mapping['children'] as $key => $option) {
                     switch (\true) {
-                        case isset($option['constant']) && $option['constant'] == $decoded['constant']:
+                        case isset($option['constant']) && isset($decoded['constant']) && $option['constant'] == $decoded['constant']:
                         case !isset($option['constant']) && $option['type'] == $decoded['type']:
                             $value = self::asn1map($decoded, $option, $special);
                             break;
@@ -353,9 +354,13 @@ abstract class ASN1
                             }
                             if (isset($constant) && isset($temp['constant'])) {
                                 $maymatch = $constant == $temp['constant'] && $childClass == $tempClass;
-                            } else {
+                            } elseif (!isset($constant) && !isset($temp['constant'])) {
                                 $maymatch = !isset($child['constant']) && array_search($child['type'], [$temp['type'], self::TYPE_ANY, self::TYPE_CHOICE]) !== \false;
+                            } else {
+                                $maymatch = \false;
                             }
+                        } elseif (isset($child['constant'])) {
+                            $maymatch = isset($temp['constant']) && $child['constant'] == $temp['constant'] && $temp['type'] == self::CLASS_CONTEXT_SPECIFIC;
                         }
                     }
                     if ($maymatch) {
@@ -412,6 +417,8 @@ abstract class ASN1
                             } else {
                                 $maymatch = !isset($child['constant']) && array_search($child['type'], [$temp['type'], self::TYPE_ANY, self::TYPE_CHOICE]) !== \false;
                             }
+                        } elseif (isset($child['constant'])) {
+                            $maymatch = isset($temp['constant']) && $child['constant'] == $temp['constant'] && $tempClass == self::CLASS_CONTEXT_SPECIFIC;
                         }
                         if ($maymatch) {
                             $candidate = self::asn1map($temp, $child, $special);
@@ -490,10 +497,17 @@ abstract class ASN1
             case self::TYPE_ENUMERATED:
                 $temp = $decoded['content'];
                 if (isset($mapping['implicit'])) {
-                    $temp = new BigInteger($decoded['content'], -256);
+                    $temp = new BigInteger($temp, -256);
+                }
+                if (!$temp instanceof BigInteger) {
+                    return \false;
                 }
                 if (isset($mapping['mapping'])) {
-                    $temp = (int) $temp->toString();
+                    $temp = $temp->toString();
+                    if (strlen($temp) > 1) {
+                        return \false;
+                    }
+                    $temp = (int) $temp;
                     return isset($mapping['mapping'][$temp]) ? $mapping['mapping'][$temp] : \false;
                 }
                 return $temp;
@@ -566,7 +580,19 @@ abstract class ASN1
                     }
                     if (isset($child['constant'])) {
                         if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
-                            $subtag = chr(self::CLASS_CONTEXT_SPECIFIC << 6 | 0x20 | $child['constant']);
+                            if ($child['constant'] <= 30) {
+                                $subtag = chr(self::CLASS_CONTEXT_SPECIFIC << 6 | 0x20 | $child['constant']);
+                            } else {
+                                $constant = $child['constant'];
+                                $subtag = '';
+                                while ($constant > 0) {
+                                    $subtagvalue = $constant & 0x7f;
+                                    $subtag = chr(0x80 | $subtagvalue) . $subtag;
+                                    $constant = $constant >> 7;
+                                }
+                                $subtag[strlen($subtag) - 1] = $subtag[strlen($subtag) - 1] & chr(0x7f);
+                                $subtag = chr(self::CLASS_CONTEXT_SPECIFIC << 6 | 0x20 | 0x1f) . $subtag;
+                            }
                             $temp = $subtag . self::encodeLength(strlen($temp)) . $temp;
                         } else {
                             $subtag = chr(self::CLASS_CONTEXT_SPECIFIC << 6 | ord($temp[0]) & 0x20 | $child['constant']);
@@ -735,29 +761,80 @@ abstract class ASN1
         }
         return chr($tag) . self::encodeLength(strlen($value)) . $value;
     }
+    public static function enable64BitOIDHandling()
+    {
+        if (\PHP_INT_SIZE === 4) {
+            throw new RuntimeException('64-bit OID handling is unavailable on 32-bit PHP installs');
+        }
+        self::$use64BitOIDHandling = \true;
+    }
+    public static function disable64BitOIDHandling()
+    {
+        self::$use64BitOIDHandling = \false;
+    }
     public static function decodeOID($content)
     {
         static $eighty;
         if (!$eighty) {
             $eighty = new BigInteger(80);
         }
+        if (!isset(self::$use64BitOIDHandling)) {
+            self::$use64BitOIDHandling = \PHP_INT_SIZE === 8;
+        }
         $oid = [];
         $pos = 0;
         $len = strlen($content);
-        if ($len > 4096) {
+        if ($len > 128) {
             return \false;
         }
         if (ord($content[$len - 1]) & 0x80) {
             return \false;
         }
         $n = new BigInteger();
-        while ($pos < $len) {
-            $temp = ord($content[$pos++]);
-            $n = $n->bitwise_leftShift(7);
-            $n = $n->bitwise_or(new BigInteger($temp & 0x7f));
-            if (~$temp & 0x80) {
-                $oid[] = $n;
-                $n = new BigInteger();
+        $subn = $numBytes = 0;
+        if (self::$use64BitOIDHandling) {
+            $prefix = '';
+            while ($pos < $len) {
+                $temp = ord($content[$pos++]);
+                $subn <<= 7;
+                $subn |= $temp & 0x7f;
+                $numBytes++;
+                $endByte = ~$temp & 0x80;
+                if ($numBytes === \PHP_INT_SIZE) {
+                    $prefix .= substr(pack('J', $subn), 1);
+                    $subn = $numBytes = 0;
+                    if ($endByte) {
+                        $oid[] = new BigInteger($prefix, 256);
+                        $prefix = '';
+                    }
+                } elseif ($endByte) {
+                    if (strlen($prefix)) {
+                        $arc = new BigInteger($prefix, 256);
+                        $arc = $arc->bitwise_leftShift($numBytes * 7);
+                        $oid[] = $arc->bitwise_or(new BigInteger($subn));
+                        $prefix = '';
+                    } else {
+                        $oid[] = new BigInteger($subn);
+                    }
+                    $subn = $numBytes = 0;
+                }
+            }
+        } else {
+            while ($pos < $len) {
+                $temp = ord($content[$pos++]);
+                $subn <<= 7;
+                $subn |= $temp & 0x7f;
+                $numBytes++;
+                $endByte = ~$temp & 0x80;
+                if ($numBytes === \PHP_INT_SIZE || $endByte) {
+                    $n = $n->bitwise_leftShift($numBytes * 7);
+                    $n = $n->bitwise_or(new BigInteger($subn));
+                    $subn = $numBytes = 0;
+                    if ($endByte) {
+                        $oid[] = $n;
+                        $n = new BigInteger();
+                    }
+                }
             }
         }
         $part1 = array_shift($oid);

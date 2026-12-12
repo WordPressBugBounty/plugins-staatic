@@ -215,6 +215,21 @@ final class Publication
         $this->currentTask = $currentTask;
     }
 
+    /**
+     * Whether this publication's build can be deployed again. The crawl marks the build crawled
+     * before the later build steps run; a build with a parent is merged with the parent's
+     * results only then, so if its publication stopped before the merge, it holds only the
+     * selection. Such a build counts as complete once its publication finished or its
+     * deployment started, since deploying starts after the last build step. A build without a
+     * parent is complete once crawled, so a publication whose deployment failed to start, for
+     * example on a refused login, can be deployed again. Not covered: a whole-site build whose
+     * publication stopped at the end-of-crawl queue check or in post-processing.
+     */
+    public function hasCompleteBuild(): bool
+    {
+        return $this->build->isFinishedCrawling() && ($this->build->parentId() === null || $this->status->isFinished() || $this->deployment->isStarted());
+    }
+
     public function markInProgress(): void
     {
         $this->status = PublicationStatus::create(PublicationStatus::STATUS_IN_PROGRESS);

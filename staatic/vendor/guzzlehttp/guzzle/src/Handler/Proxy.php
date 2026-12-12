@@ -27,4 +27,21 @@ class Proxy
             return empty($options['stream']) ? $default($request, $options) : $streaming($request, $options);
         };
     }
+    /**
+     * @param callable $default
+     * @param callable $fallback
+     */
+    public static function wrapTlsFallback($default, $fallback): callable
+    {
+        return static function (RequestInterface $request, array $options) use ($default, $fallback): PromiseInterface {
+            if (self::requiresTls12Fallback($options)) {
+                return $fallback($request, $options);
+            }
+            return $default($request, $options);
+        };
+    }
+    private static function requiresTls12Fallback(array $options): bool
+    {
+        return isset($options[RequestOptions::CRYPTO_METHOD]) && $options[RequestOptions::CRYPTO_METHOD] === \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT && !CurlVersion::supportsTls12();
+    }
 }

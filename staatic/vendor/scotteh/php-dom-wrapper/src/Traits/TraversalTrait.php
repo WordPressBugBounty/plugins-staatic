@@ -7,11 +7,15 @@ use DOMXPath;
 use DOMNode;
 use InvalidArgumentException;
 use DOMDocument;
+use Staatic\Vendor\DOMWrap\Document;
 use Staatic\Vendor\DOMWrap\Element;
 use Staatic\Vendor\DOMWrap\NodeList;
 use Staatic\Vendor\Symfony\Component\CssSelector\CssSelectorConverter;
 trait TraversalTrait
 {
+    /**
+     * @var CssSelectorConverter|null
+     */
     protected static $cssSelectorConverter;
     /**
      * @param iterable|null $nodes
@@ -54,6 +58,7 @@ trait TraversalTrait
         return $results;
     }
     /**
+     * @param string|NodeList|DOMNode|callable $input
      * @param bool $matchType
      */
     protected function getNodesMatchingInput($input, $matchType = \true): NodeList
@@ -80,18 +85,30 @@ trait TraversalTrait
             return $node;
         });
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function is($input): bool
     {
         return $this->getNodesMatchingInput($input)->count() != 0;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function not($input): NodeList
     {
         return $this->getNodesMatchingInput($input, \false);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function filter($input): NodeList
     {
         return $this->getNodesMatchingInput($input);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function has($input): NodeList
     {
         if ($input instanceof NodeList || $input instanceof DOMNode) {
@@ -116,30 +133,53 @@ trait TraversalTrait
         }
         return $this->getNodesMatchingInput($fn);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function preceding($selector = null): ?DOMNode
     {
         return $this->precedingUntil(null, $selector)->first();
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function precedingAll($selector = null): NodeList
     {
         return $this->precedingUntil(null, $selector);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function precedingUntil($input = null, $selector = null): NodeList
     {
         return $this->_walkPathUntil('previousSibling', $input, $selector);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function following($selector = null): ?DOMNode
     {
         return $this->followingUntil(null, $selector)->first();
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function followingAll($selector = null): NodeList
     {
         return $this->followingUntil(null, $selector);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function followingUntil($input = null, $selector = null): NodeList
     {
         return $this->_walkPathUntil('nextSibling', $input, $selector);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function siblings($selector = null): NodeList
     {
         $results = $this->collection()->reduce(function ($carry, $node) use ($selector) {
@@ -154,6 +194,10 @@ trait TraversalTrait
         }, $this->newNodeList());
         return $results;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     * @return Document|Element|NodeList|null
+     */
     public function parent($selector = null)
     {
         $results = $this->_walkPathUntil('parentNode', null, $selector, self::$MATCH_TYPE_FIRST);
@@ -176,6 +220,10 @@ trait TraversalTrait
     {
         return $this->parentsUntil(null, $selector);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @param string|NodeList|DOMNode|callable|null $selector
+     */
     public function parentsUntil($input = null, $selector = null): NodeList
     {
         return $this->_walkPathUntil('parentNode', $input, $selector);
@@ -194,6 +242,10 @@ trait TraversalTrait
         }]));
         return array_shift($diff);
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @return Document|Element|NodeList|null
+     */
     public function closest($input)
     {
         $results = $this->_walkPathUntil('parentNode', $input, null, self::$MATCH_TYPE_LAST);
@@ -209,6 +261,9 @@ trait TraversalTrait
         }, $this->newNodeList());
         return $results;
     }
+    /**
+     * @param string|NodeList|DOMNode $input
+     */
     public function add($input): NodeList
     {
         $nodes = $this->inputAsNodeList($input);
@@ -220,6 +275,8 @@ trait TraversalTrait
     /**
      * @param DOMNode $baseNode
      * @param string $property
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @param string|NodeList|DOMNode|callable|null $selector
      * @param int|null $matchType
      */
     protected function _buildNodeListUntil($baseNode, $property, $input = null, $selector = null, $matchType = null): NodeList
@@ -257,6 +314,8 @@ trait TraversalTrait
     }
     /**
      * @param string $property
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @param string|NodeList|DOMNode|callable|null $selector
      * @param int|null $matchType
      */
     protected function _walkPathUntil($property, $input = null, $selector = null, $matchType = null): NodeList

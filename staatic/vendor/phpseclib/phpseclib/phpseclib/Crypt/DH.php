@@ -5,10 +5,12 @@ namespace Staatic\Vendor\phpseclib3\Crypt;
 use ReflectionClass;
 use RuntimeException;
 use InvalidArgumentException;
+use UnexpectedValueException;
 use Staatic\Vendor\phpseclib3\Crypt\Common\AsymmetricKey;
 use Staatic\Vendor\phpseclib3\Crypt\DH\Parameters;
 use Staatic\Vendor\phpseclib3\Crypt\DH\PrivateKey;
 use Staatic\Vendor\phpseclib3\Crypt\DH\PublicKey;
+use Staatic\Vendor\phpseclib3\Exception\BadConfigurationException;
 use Staatic\Vendor\phpseclib3\Exception\NoKeyLoadedException;
 use Staatic\Vendor\phpseclib3\Exception\UnsupportedOperationException;
 use Staatic\Vendor\phpseclib3\Math\BigInteger;
@@ -104,19 +106,49 @@ abstract class DH extends AsymmetricKey
             }
         }
         if ($private instanceof EC\PrivateKey) {
+            $privateCurve = $private->getCurve();
             switch (\true) {
                 case $public instanceof EC\PublicKey:
+                    if ($privateCurve !== $public->getCurve()) {
+                        throw new InvalidArgumentException("The public key curve (" . $public->getCurve() . ") and private key curve ({$privateCurve}) need to match");
+                    }
+                    $orig = $public;
                     $public = $public->getEncodedCoordinates();
                 case is_string($public):
-                    $point = $private->multiply($public);
-                    switch ($private->getCurve()) {
-                        case 'Curve25519':
-                        case 'Curve448':
-                            $secret = $point;
-                            break;
-                        default:
-                            $secret = substr($point, 1, strlen($point) - 1 >> 1);
+                    $forcedEngine = EC::getForcedEngine();
+                    if ($forcedEngine === 'libsodium' && $privateCurve !== 'Curve25519') {
+                        throw new BadConfigurationException('Engine libsodium is forced but can only used with Curve25519 for ECDH');
                     }
+                    if (!isset($forcedEngine) || $forcedEngine === 'OpenSSL') {
+                        if ($forcedEngine === 'OpenSSL' && !function_exists('openssl_pkey_derive')) {
+                            throw new BadConfigurationException('Engine OpenSSL is forced but unsupported for ECDH');
+                        }
+                        if (function_exists('openssl_pkey_derive')) {
+                            $privateStr = (string) $private->withPassword();
+                            $publicStr = (string) (isset($orig) ? $orig : EC::convertPointToPublicKey($private->getCurve(), $public));
+                            $result = openssl_pkey_derive($publicStr, $privateStr);
+                            if ($result) {
+                                return $result;
+                            }
+                            if ($forcedEngine === 'OpenSSL') {
+                                throw new BadConfigurationException('Engine OpenSSL is forced but was unable to perform ECDH because of ' . openssl_error_string());
+                            }
+                        }
+                    }
+                    $curveName = $private->getCurve();
+                    $isMontgomeryCurve = $curveName == 'Curve25519' || $curveName == 'Curve448';
+                    if (!$isMontgomeryCurve) {
+                        $public = EC::convertPointToPublicKey($curveName, $public, \false);
+                    }
+                    $point = $private->multiply($public);
+                    if ($isMontgomeryCurve) {
+                        $size = $curveName == 'Curve25519' ? 32 : 56;
+                        if (hash_equals(str_repeat("\x00", $size), $point)) {
+                            throw new UnexpectedValueException('All-zero shared secret detected (points order is too small)');
+                        }
+                        return $point;
+                    }
+                    $secret = substr($point, 1, strlen($point) - 1 >> 1);
                     return $secret;
                 default:
                     throw new InvalidArgumentException('$public needs to be an instance of EC\PublicKey or a string (an encoded coordinate)');

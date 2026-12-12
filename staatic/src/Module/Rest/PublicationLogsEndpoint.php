@@ -29,7 +29,7 @@ final class PublicationLogsEndpoint implements ModuleInterface
      */
     private $formatter;
 
-    public const NAMESPACE = 'staatic/v1';
+    public const REST_NAMESPACE = 'staatic/v1';
 
     public const ENDPOINT = '/publication-logs';
 
@@ -51,7 +51,7 @@ final class PublicationLogsEndpoint implements ModuleInterface
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, self::ENDPOINT, [[
+        register_rest_route(self::REST_NAMESPACE, self::ENDPOINT, [[
             'methods' => 'POST',
             'callback' => [$this, 'render'],
             'permission_callback' => [$this, 'permissionCallback'],

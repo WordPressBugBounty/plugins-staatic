@@ -16,6 +16,9 @@ final class DroppingStream implements StreamInterface
     }
     public function write($string): int
     {
+        if (!\is_string($string)) {
+            \trigger_deprecation('guzzlehttp/psr7', '2.11', 'Passing %s to StreamInterface::write() is deprecated; guzzlehttp/psr7 3.0 requires string for $string.', \get_debug_type($string));
+        }
         $diff = $this->maxLength - $this->stream->getSize();
         if ($diff <= 0) {
             return 0;

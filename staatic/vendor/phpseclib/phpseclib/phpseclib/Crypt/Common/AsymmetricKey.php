@@ -6,6 +6,7 @@ use ReflectionClass;
 use RuntimeException;
 use Exception;
 use DirectoryIterator;
+use InvalidArgumentException;
 use Staatic\Vendor\phpseclib3\Crypt\DSA;
 use Staatic\Vendor\phpseclib3\Crypt\Hash;
 use Staatic\Vendor\phpseclib3\Crypt\RSA;
@@ -21,8 +22,8 @@ abstract class AsymmetricKey
     private $hmac;
     private static $plugins = [];
     private static $invisiblePlugins = [];
-    protected static $engines = [];
     private $comment;
+    protected static $configFile;
     /**
      * @param mixed[] $options
      */
@@ -38,6 +39,9 @@ abstract class AsymmetricKey
         if (!isset(self::$zero)) {
             self::$zero = new BigInteger(0);
             self::$one = new BigInteger(1);
+        }
+        if (!isset(self::$configFile)) {
+            self::$configFile = dirname(__FILE__) . '/../../openssl.cnf';
         }
         self::loadPlugins('Keys');
         if (static::ALGORITHM != 'RSA' && static::ALGORITHM != 'DH') {
@@ -71,7 +75,11 @@ abstract class AsymmetricKey
         $components['format'] = $format;
         $components['secret'] = isset($components['secret']) ? $components['secret'] : '';
         $comment = isset($components['comment']) ? $components['comment'] : null;
-        $new = static::onLoad($components);
+        try {
+            $new = static::onLoad($components);
+        } catch (Exception $e) {
+            throw new NoKeyLoadedException('Unable to read key');
+        }
         $new->format = $format;
         $new->comment = $comment;
         return $new instanceof PrivateKey ? $new->withPassword($password) : $new;
@@ -183,6 +191,10 @@ abstract class AsymmetricKey
         self::initialize_static_variables();
         return self::$plugins[static::ALGORITHM]['Keys'];
     }
+    public static function setOpenSSLConfigPath($val)
+    {
+        self::$configFile = $val;
+    }
     public static function addFileFormat($fullname)
     {
         self::initialize_static_variables();
@@ -207,14 +219,25 @@ abstract class AsymmetricKey
     {
         return $this->comment;
     }
-    public static function useBestEngine()
+    public static function forceEngine($engine = null)
     {
-        static::$engines = ['PHP' => \true, 'OpenSSL' => extension_loaded('openssl'), 'libsodium' => function_exists('sodium_crypto_sign_keypair')];
-        return static::$engines;
+        if (!isset($engine)) {
+            static::$forcedEngine = null;
+            return;
+        }
+        switch ($engine) {
+            case 'PHP':
+            case 'OpenSSL':
+            case 'libsodium':
+                static::$forcedEngine = $engine;
+                break;
+            default:
+                throw new InvalidArgumentException('Valid engines are null, PHP, OpenSSL or libsodium');
+        }
     }
-    public static function useInternalEngine()
+    public static function getForcedEngine()
     {
-        static::$engines = ['PHP' => \true, 'OpenSSL' => \false, 'libsodium' => \false];
+        return static::$forcedEngine;
     }
     public function __toString()
     {

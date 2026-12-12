@@ -6,6 +6,7 @@ namespace Staatic\WordPress\Module\Deployer\GithubDeployer;
 
 use Staatic\Vendor\Symfony\Component\DependencyInjection\ServiceLocator;
 use Staatic\Framework\DeployStrategy\DeployStrategyInterface;
+use Staatic\Framework\Transformer\MetaRedirectTransformer;
 use Staatic\WordPress\Module\ModuleInterface;
 use Staatic\WordPress\Publication\Publication;
 use Staatic\WordPress\Service\Settings;
@@ -66,6 +67,7 @@ final class GithubDeployerModule implements ModuleInterface
         if (!$this->isSelectedDeploymentMethod()) {
             return;
         }
+        add_filter('staatic_transformers', [$this, 'overrideTransformers']);
         add_filter('staatic_deployment_strategy', [$this, 'createDeploymentStrategy'], 10, 2);
     }
 
@@ -82,6 +84,17 @@ final class GithubDeployerModule implements ModuleInterface
         $deploymentMethods[self::DEPLOYMENT_METHOD_NAME] = __('GitHub', 'staatic');
 
         return $deploymentMethods;
+    }
+
+    /**
+     * @param mixed[] $transformers
+     */
+    public function overrideTransformers($transformers): array
+    {
+        $metaRedirectTemplate = apply_filters('staatic_meta_redirect_template', null);
+        array_unshift($transformers, new MetaRedirectTransformer($metaRedirectTemplate));
+
+        return $transformers;
     }
 
     /**

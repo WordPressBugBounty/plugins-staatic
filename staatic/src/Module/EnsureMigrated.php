@@ -26,10 +26,26 @@ class EnsureMigrated implements ModuleInterface
 
     public function hooks(): void
     {
-        if (!is_admin()) {
+        if (is_admin()) {
+            add_action('init', [$this, 'migrator'], 100);
+
             return;
         }
-        add_action('init', [$this, 'migrator'], 100);
+        // Activation creates the tables, but Staatic Premium activated in a request that runs
+        // Staatic already (WP-CLI with both plugins active) skips its own activation. WP-Cron, WP-CLI
+        // and REST requests would then use missing tables until someone opens wp-admin, so outside
+        // wp-admin the first installation runs too; upgrades of existing tables still wait.
+        if (get_option("{$this->namespace}_database_version") === \false) {
+            add_action('init', [$this, 'install'], 100);
+        }
+    }
+
+    public function install(): void
+    {
+        $coordinator = ($this->coordinatorFactory)($this->namespace);
+        if ($coordinator->shouldMigrate()) {
+            $coordinator->migrate();
+        }
     }
 
     public function migrator(): void
@@ -37,6 +53,17 @@ class EnsureMigrated implements ModuleInterface
         $coordinator = ($this->coordinatorFactory)($this->namespace);
         $action = $_GET['staatic'] ?? null;
         $retrying = $resetting = \false;
+        if (in_array(
+            $action,
+            ["_reset_{$this->namespace}", "_migrate_{$this->namespace}"],
+            \true
+        ) && !$this->canManageMigrations()) {
+            wp_die(sprintf(
+                /* translators: 1: Plugin Name. */
+                __('Sorry, you are not allowed to upgrade or reset the %1$s database.', 'staatic'),
+                $this->pluginName()
+            ), 403);
+        }
         if ($action === "_reset_{$this->namespace}") {
             check_admin_referer("staatic-reset_{$this->namespace}");
             $resetting = \true;
@@ -45,8 +72,14 @@ class EnsureMigrated implements ModuleInterface
             $retrying = \true;
         }
         if ($coordinator->hasMigrationFailed() && !$retrying && !$resetting) {
-            $status = $coordinator->status();
-            $this->handleMigrationError($status['error']['message'], $status['version'], $status['error']['version']);
+            if ($this->canManageMigrations()) {
+                $status = $coordinator->status();
+                $this->handleMigrationError(
+                    $status['error']['message'],
+                    $status['version'],
+                    $status['error']['version']
+                );
+            }
         } elseif ($coordinator->isMigrating()) {
             wp_die(new WP_Error('locked', sprintf(
                 /* translators: 1: Plugin Name. */
@@ -64,6 +97,17 @@ class EnsureMigrated implements ModuleInterface
             wp_redirect(admin_url());
             exit;
         }
+    }
+
+    /**
+     * Whether the current user may see a failed upgrade and retry or reset it.
+     *
+     * The Staatic capability is granted by a migration and removed again by a reset, so a
+     * failed upgrade can leave administrators without it; manage_options keeps them in control.
+     */
+    protected function canManageMigrations(): bool
+    {
+        return current_user_can('staatic_manage_settings') || current_user_can('manage_options');
     }
 
     /**

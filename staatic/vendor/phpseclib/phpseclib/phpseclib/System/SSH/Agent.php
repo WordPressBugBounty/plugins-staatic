@@ -7,7 +7,6 @@ use RuntimeException;
 use Staatic\Vendor\phpseclib3\Common\Functions\Strings;
 use Staatic\Vendor\phpseclib3\Crypt\Common\PublicKey;
 use Staatic\Vendor\phpseclib3\Crypt\PublicKeyLoader;
-use Staatic\Vendor\phpseclib3\Crypt\RSA;
 use Staatic\Vendor\phpseclib3\Exception\BadConfigurationException;
 use Staatic\Vendor\phpseclib3\Net\SSH2;
 use Staatic\Vendor\phpseclib3\System\SSH\Agent\Identity;

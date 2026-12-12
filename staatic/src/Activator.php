@@ -13,7 +13,7 @@ final class Activator
      */
     private $coordinatorFactory;
 
-    private const NAMESPACE = 'staatic';
+    private const MIGRATION_NAMESPACE = 'staatic';
 
     public function __construct(MigrationCoordinatorFactory $coordinatorFactory)
     {
@@ -22,7 +22,7 @@ final class Activator
 
     public function activate(): void
     {
-        $coordinator = ($this->coordinatorFactory)(self::NAMESPACE);
+        $coordinator = ($this->coordinatorFactory)(self::MIGRATION_NAMESPACE);
         if ($coordinator->shouldMigrate()) {
             $coordinator->migrate();
         }

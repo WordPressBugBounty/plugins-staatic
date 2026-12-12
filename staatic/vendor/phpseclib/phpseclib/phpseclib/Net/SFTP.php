@@ -77,6 +77,7 @@ use const Staatic\Vendor\NET_SFTP_LOGGING;
 use const Staatic\Vendor\NET_SFTP_EXTENDED_REPLY;
 use Staatic\Vendor\phpseclib3\Common\Functions\Strings;
 use Staatic\Vendor\phpseclib3\Exception\FileNotFoundException;
+use Staatic\Vendor\phpseclib3\Exception\TimeoutException;
 class SFTP extends SSH2
 {
     const CHANNEL = 0x100;
@@ -94,6 +95,7 @@ class SFTP extends SSH2
     private $use_request_id = \false;
     private $packet_type = -1;
     private $packet_buffer = '';
+    private $pending_replies = 0;
     private $extensions = [];
     private $version;
     private $defaultVersion;
@@ -144,6 +146,15 @@ class SFTP extends SSH2
         if ($this->pwd === \false) {
             return $this->init_sftp_connection();
         }
+        $this->requestBuffer = [];
+        while ($this->pending_replies > 0) {
+            if ($this->get_sftp_packet() === \false) {
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
+                return \false;
+            }
+        }
         return \true;
     }
     private function partial_init_sftp_connection()
@@ -172,6 +183,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_INIT, "\x00\x00\x00\x03");
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_VERSION) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_VERSION. ' . 'Got packet type: ' . $this->packet_type);
         }
         $this->use_request_id = \true;
@@ -206,6 +220,9 @@ class SFTP extends SSH2
                     $this->send_sftp_packet(NET_SFTP_EXTENDED, $packet);
                     $response = $this->get_sftp_packet();
                     if ($this->packet_type != NET_SFTP_STATUS) {
+                        if ($this->is_timeout) {
+                            throw new TimeoutException('Timed out waiting for SFTP packet response');
+                        }
                         throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
                     }
                     list($status) = Strings::unpackSSH2('N', $response);
@@ -287,6 +304,7 @@ class SFTP extends SSH2
         if ($this->precheck() === \false) {
             return \false;
         }
+        $path = (string) $path;
         if (!$this->canonicalize_paths) {
             if ($this->pwd === \true) {
                 return '.';
@@ -325,6 +343,9 @@ class SFTP extends SSH2
                     $this->logError($response);
                     return \false;
                 default:
+                    if ($this->is_timeout) {
+                        throw new TimeoutException('Timed out waiting for SFTP packet response');
+                    }
                     throw new UnexpectedValueException('Expected NET_SFTP_NAME or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
             }
         }
@@ -353,12 +374,16 @@ class SFTP extends SSH2
         if (!$this->precheck()) {
             return \false;
         }
+        $dir = (string) $dir;
         if ($dir === '') {
             $dir = './';
         } elseif ($dir[strlen($dir) - 1] != '/') {
             $dir .= '/';
         }
         $dir = $this->realpath($dir);
+        if ($dir === \false) {
+            return \false;
+        }
         if ($this->use_stat_cache && is_array($this->query_stat_cache($dir))) {
             $this->pwd = $dir;
             return \true;
@@ -373,6 +398,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 return \false;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS' . 'Got packet type: ' . $this->packet_type);
         }
         if (!$this->close_handle($handle)) {
@@ -401,7 +429,13 @@ class SFTP extends SSH2
                 $result[] = $relativeDir . $value;
                 continue;
             }
-            if (is_array($this->query_stat_cache($this->realpath($dir . '/' . $value)))) {
+            if ($this->use_stat_cache) {
+                $is_directory = is_array($this->query_stat_cache($this->realpath($dir . '/' . $value)));
+            } else {
+                $stat = $this->lstat($dir . '/' . $value);
+                $is_directory = $stat && $stat['type'] === NET_SFTP_TYPE_DIRECTORY;
+            }
+            if ($is_directory) {
                 $temp = $this->nlist_helper($dir . '/' . $value, \true, $relativeDir . $value . '/');
                 $temp = is_array($temp) ? $temp : [];
                 $result = array_merge($result, $temp);
@@ -413,6 +447,10 @@ class SFTP extends SSH2
     }
     public function rawlist($dir = '.', $recursive = \false)
     {
+        return $this->rawlist_helper($dir, $recursive, 0);
+    }
+    private function rawlist_helper($dir, $recursive, $depth)
+    {
         $files = $this->readlist($dir, \true);
         if (is_int($files)) {
             return \false;
@@ -420,7 +458,6 @@ class SFTP extends SSH2
         if (!$recursive || $files === \false) {
             return $files;
         }
-        static $depth = 0;
         foreach ($files as $key => $value) {
             if ($depth != 0 && $key == '..') {
                 unset($files[$key]);
@@ -436,9 +473,7 @@ class SFTP extends SSH2
                 }
             }
             if ($is_directory) {
-                $depth++;
-                $files[$key] = $this->rawlist($dir . '/' . $key, \true);
-                $depth--;
+                $files[$key] = $this->rawlist_helper($dir . '/' . $key, \true, $depth + 1);
             } else {
                 $files[$key] = (object) $value;
             }
@@ -465,6 +500,9 @@ class SFTP extends SSH2
                 $this->logError($response, $status);
                 return $status;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         $this->update_stat_cache($dir, []);
@@ -745,6 +783,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 return \false;
         }
+        if ($this->is_timeout) {
+            throw new TimeoutException('Timed out waiting for SFTP packet response');
+        }
         throw new UnexpectedValueException('Expected NET_SFTP_ATTRS or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
     }
     public function truncate($filename, $new_size)
@@ -780,6 +821,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 break;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         return $this->setstat($filename, $attr, \false);
@@ -820,6 +864,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 return \false;
         }
+        if ($this->is_timeout) {
+            throw new TimeoutException('Timed out waiting for SFTP packet response');
+        }
         throw new UnexpectedValueException('Expected NET_SFTP_ATTRS or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
     }
     private function setstat($filename, $attr, $recursive)
@@ -843,6 +890,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_SETSTAT, $packet);
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -915,6 +965,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 return \false;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_NAME or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($count) = Strings::unpackSSH2('N', $response);
@@ -940,6 +993,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet($type, $packet);
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -975,6 +1031,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_MKDIR, Strings::packSSH2('s', $dir) . "\x00\x00\x00\x00");
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -999,6 +1058,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_RMDIR, Strings::packSSH2('s', $dir));
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -1050,6 +1112,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 return \false;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         $dataCallback = \false;
@@ -1163,6 +1228,9 @@ class SFTP extends SSH2
         while ($i--) {
             $response = $this->get_sftp_packet();
             if ($this->packet_type != NET_SFTP_STATUS) {
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
             }
             list($status) = Strings::unpackSSH2('N', $response);
@@ -1178,6 +1246,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_CLOSE, pack('Na*', strlen($handle), $handle));
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -1208,6 +1279,9 @@ class SFTP extends SSH2
                 $this->logError($response);
                 return \false;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         if (is_resource($local_file)) {
@@ -1287,6 +1361,8 @@ class SFTP extends SSH2
                             $this->partial_init = \false;
                             $this->init_sftp_connection();
                             return \false;
+                        } elseif ($this->is_timeout) {
+                            throw new TimeoutException('Timed out waiting for SFTP packet response');
                         } else {
                             throw new UnexpectedValueException('Expected NET_SFTP_DATA or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
                         }
@@ -1327,6 +1403,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_REMOVE, pack('Na*', strlen($path), $path));
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -1441,6 +1520,9 @@ class SFTP extends SSH2
             case NET_SFTP_STATUS:
                 return \false;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
     }
@@ -1458,6 +1540,9 @@ class SFTP extends SSH2
             case NET_SFTP_STATUS:
                 return \false;
             default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
                 throw new UnexpectedValueException('Expected SSH_FXP_HANDLE or SSH_FXP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
     }
@@ -1566,6 +1651,9 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_RENAME, $packet);
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -1737,12 +1825,13 @@ class SFTP extends SSH2
     }
     private function send_sftp_packet($type, $data, $request_id = 1)
     {
-        $this->curTimeout = $this->timeout;
+        $this->curTimeout = $this->timeout ?: \false;
         $this->is_timeout = \false;
         $packet = $this->use_request_id ? pack('NCNa*', strlen($data) + 5, $type, $request_id, $data) : pack('NCa*', strlen($data) + 1, $type, $data);
         $start = microtime(\true);
         $this->send_channel_packet(self::CHANNEL, $packet);
         $stop = microtime(\true);
+        $this->pending_replies++;
         if (defined('Staatic\Vendor\NET_SFTP_LOGGING')) {
             $packet_type = '-> ' . self::$packet_types[$type] . ' (' . round($stop - $start, 4) . 's)';
             $this->append_log($packet_type, $data);
@@ -1753,6 +1842,8 @@ class SFTP extends SSH2
         $this->use_request_id = \false;
         $this->pwd = \false;
         $this->requestBuffer = [];
+        $this->packet_buffer = '';
+        $this->pending_replies = 0;
         $this->partial_init = \false;
     }
     protected function reset_connection()
@@ -1769,7 +1860,7 @@ class SFTP extends SSH2
             unset($this->requestBuffer[$request_id]);
             return $temp;
         }
-        $this->curTimeout = $this->timeout;
+        $this->curTimeout = $this->timeout ?: \false;
         $this->is_timeout = \false;
         $start = microtime(\true);
         while (strlen($this->packet_buffer) < 4) {
@@ -1777,9 +1868,10 @@ class SFTP extends SSH2
             if ($temp === \true) {
                 if ($this->channel_status[self::CHANNEL] === NET_SSH2_MSG_CHANNEL_CLOSE) {
                     $this->channel_close = \true;
+                    $this->packet_buffer = '';
+                    $this->pending_replies = 0;
                 }
                 $this->packet_type = \false;
-                $this->packet_buffer = '';
                 return \false;
             }
             $this->packet_buffer .= $temp;
@@ -1787,9 +1879,9 @@ class SFTP extends SSH2
         if (strlen($this->packet_buffer) < 4) {
             throw new RuntimeException('Packet is too small');
         }
-        extract(unpack('Nlength', Strings::shift($this->packet_buffer, 4)));
+        $length = unpack('Nlength', substr($this->packet_buffer, 0, 4))['length'];
         $tempLength = $length;
-        $tempLength -= strlen($this->packet_buffer);
+        $tempLength -= strlen($this->packet_buffer) - 4;
         if (!$this->allow_arbitrary_length_packets && !$this->use_request_id && $tempLength > 256 * 1024) {
             throw new RuntimeException('Invalid Size');
         }
@@ -1798,18 +1890,21 @@ class SFTP extends SSH2
             if ($temp === \true) {
                 if ($this->channel_status[self::CHANNEL] === NET_SSH2_MSG_CHANNEL_CLOSE) {
                     $this->channel_close = \true;
+                    $this->packet_buffer = '';
+                    $this->pending_replies = 0;
                 }
                 $this->packet_type = \false;
-                $this->packet_buffer = '';
                 return \false;
             }
             $this->packet_buffer .= $temp;
             $tempLength -= strlen($temp);
         }
         $stop = microtime(\true);
+        Strings::shift($this->packet_buffer, 4);
+        $this->pending_replies--;
         $this->packet_type = ord(Strings::shift($this->packet_buffer));
         if ($this->use_request_id) {
-            extract(unpack('Npacket_id', Strings::shift($this->packet_buffer, 4)));
+            $packet_id = unpack('Npacket_id', Strings::shift($this->packet_buffer, 4))['packet_id'];
             $length -= 5;
         } else {
             $length -= 1;
@@ -1898,6 +1993,72 @@ class SFTP extends SSH2
     {
         $this->preserveTime = \false;
     }
+    public function copy($oldname, $newname)
+    {
+        if (!$this->precheck()) {
+            return \false;
+        }
+        $oldname = $this->realpath($oldname);
+        $newname = $this->realpath($newname);
+        if ($oldname === \false || $newname === \false) {
+            return \false;
+        }
+        if (!isset($this->extensions['copy-data']) || $this->extensions['copy-data'] !== '1') {
+            throw new RuntimeException("Extension 'copy-data' is not supported by the server. " . "Call getSupportedVersions() to see a list of supported extension");
+        }
+        $size = $this->filesize($oldname);
+        $packet = Strings::packSSH2('s', $oldname);
+        $packet .= $this->version >= 5 ? pack('N3', 0, NET_SFTP_OPEN_OPEN_EXISTING, 0) : pack('N2', NET_SFTP_OPEN_READ, 0);
+        $this->send_sftp_packet(NET_SFTP_OPEN, $packet);
+        $response = $this->get_sftp_packet();
+        switch ($this->packet_type) {
+            case NET_SFTP_HANDLE:
+                $oldhandle = substr($response, 4);
+                break;
+            case NET_SFTP_STATUS:
+                $this->logError($response);
+                return \false;
+            default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
+                throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
+        }
+        if ($this->version >= 5) {
+            $flags = NET_SFTP_OPEN_OPEN_OR_CREATE;
+        } else {
+            $flags = NET_SFTP_OPEN_WRITE | NET_SFTP_OPEN_CREATE;
+        }
+        $packet = Strings::packSSH2('s', $newname);
+        $packet .= $this->version >= 5 ? pack('N3', 0, $flags, 0) : pack('N2', $flags, 0);
+        $this->send_sftp_packet(NET_SFTP_OPEN, $packet);
+        $response = $this->get_sftp_packet();
+        switch ($this->packet_type) {
+            case NET_SFTP_HANDLE:
+                $newhandle = substr($response, 4);
+                break;
+            case NET_SFTP_STATUS:
+                $this->logError($response);
+                return \false;
+            default:
+                if ($this->is_timeout) {
+                    throw new TimeoutException('Timed out waiting for SFTP packet response');
+                }
+                throw new UnexpectedValueException('Expected NET_SFTP_HANDLE or NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
+        }
+        $packet = Strings::packSSH2('ssQQsQ', 'copy-data', $oldhandle, 0, $size, $newhandle, 0);
+        $this->send_sftp_packet(NET_SFTP_EXTENDED, $packet);
+        $response = $this->get_sftp_packet();
+        if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
+            throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
+        }
+        $this->close_handle($oldhandle);
+        $this->close_handle($newhandle);
+        return \true;
+    }
     public function posix_rename($oldname, $newname)
     {
         if (!$this->precheck()) {
@@ -1915,10 +2076,16 @@ class SFTP extends SSH2
             $packet = Strings::packSSH2('sss', 'posix-rename@openssh.com', $oldname, $newname);
             $this->send_sftp_packet(NET_SFTP_EXTENDED, $packet);
         } else {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new RuntimeException("Extension 'posix-rename@openssh.com' is not supported by the server. " . "Call getSupportedVersions() to see a list of supported extension");
         }
         $response = $this->get_sftp_packet();
         if ($this->packet_type != NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
         }
         list($status) = Strings::unpackSSH2('N', $response);
@@ -1946,8 +2113,42 @@ class SFTP extends SSH2
         $this->send_sftp_packet(NET_SFTP_EXTENDED, $packet);
         $response = $this->get_sftp_packet();
         if ($this->packet_type !== NET_SFTP_EXTENDED_REPLY) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
             throw new UnexpectedValueException('Expected SSH_FXP_EXTENDED_REPLY. ' . 'Got packet type: ' . $this->packet_type);
         }
         return array_combine(['bsize', 'frsize', 'blocks', 'bfree', 'bavail', 'files', 'ffree', 'favail', 'fsid', 'flag', 'namemax'], Strings::unpackSSH2('QQQQQQQQQQQ', $response));
+    }
+    public function hardlink($oldpath, $newpath)
+    {
+        if (!$this->precheck()) {
+            return \false;
+        }
+        if (!isset($this->extensions['hardlink@openssh.com']) || $this->extensions['hardlink@openssh.com'] !== '1') {
+            throw new RuntimeException("Extension 'hardlink@openssh.com' is not supported by the server. " . "Call getSupportedVersions() to see a list of supported extension");
+        }
+        $oldpath = $this->realpath($oldpath);
+        $newpath = $this->realpath($newpath);
+        if ($oldpath === \false || $newpath === \false) {
+            return \false;
+        }
+        $packet = Strings::packSSH2('sss', 'hardlink@openssh.com', $oldpath, $newpath);
+        $this->send_sftp_packet(NET_SFTP_EXTENDED, $packet);
+        $response = $this->get_sftp_packet();
+        if ($this->packet_type !== NET_SFTP_STATUS) {
+            if ($this->is_timeout) {
+                throw new TimeoutException('Timed out waiting for SFTP packet response');
+            }
+            throw new UnexpectedValueException('Expected NET_SFTP_STATUS. ' . 'Got packet type: ' . $this->packet_type);
+        }
+        list($status) = Strings::unpackSSH2('N', $response);
+        if ($status !== NET_SFTP_STATUS_OK) {
+            $this->logError($response, $status);
+            return \false;
+        }
+        $this->remove_from_stat_cache($oldpath);
+        $this->remove_from_stat_cache($newpath);
+        return \true;
     }
 }

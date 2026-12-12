@@ -80,7 +80,7 @@ final class AsyncContext
     /**
      * @return mixed
      */
-    public function getInfo(string $type = null)
+    public function getInfo(?string $type = null)
     {
         if (null !== $type) {
             return $this->info[$type] ?? $this->response->getInfo($type);
@@ -128,7 +128,7 @@ final class AsyncContext
         $this->info['previous_info'][] = $this->response->getInfo();
         return $this->response = $response;
     }
-    public function passthru(callable $passthru = null): void
+    public function passthru(?callable $passthru = null): void
     {
         $this->passthru = $passthru ?? static function ($chunk, $context) {
             $context->passthru = null;

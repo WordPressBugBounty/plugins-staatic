@@ -10,17 +10,19 @@ use Staatic\Vendor\phpseclib3\Crypt\Common\Formats\Keys\PKCS8 as Progenitor;
 use Staatic\Vendor\phpseclib3\Crypt\EC\BaseCurves\Base as BaseCurve;
 use Staatic\Vendor\phpseclib3\Crypt\EC\BaseCurves\Montgomery as MontgomeryCurve;
 use Staatic\Vendor\phpseclib3\Crypt\EC\BaseCurves\TwistedEdwards as TwistedEdwardsCurve;
+use Staatic\Vendor\phpseclib3\Crypt\EC\Curves\Curve25519;
+use Staatic\Vendor\phpseclib3\Crypt\EC\Curves\Curve448;
 use Staatic\Vendor\phpseclib3\Crypt\EC\Curves\Ed25519;
 use Staatic\Vendor\phpseclib3\Crypt\EC\Curves\Ed448;
-use Staatic\Vendor\phpseclib3\Exception\UnsupportedCurveException;
 use Staatic\Vendor\phpseclib3\File\ASN1;
 use Staatic\Vendor\phpseclib3\File\ASN1\Maps;
 use Staatic\Vendor\phpseclib3\Math\BigInteger;
+use Staatic\Vendor\phpseclib3\Math\Common\FiniteField\Integer;
 abstract class PKCS8 extends Progenitor
 {
     use Common;
-    const OID_NAME = ['id-ecPublicKey', 'id-Ed25519', 'id-Ed448'];
-    const OID_VALUE = ['1.2.840.10045.2.1', '1.3.101.112', '1.3.101.113'];
+    const OID_NAME = ['id-ecPublicKey', 'id-Ed25519', 'id-Ed448', 'id-X25519', 'id-X448'];
+    const OID_VALUE = ['1.2.840.10045.2.1', '1.3.101.112', '1.3.101.113', '1.3.101.110', '1.3.101.111'];
     public static function load($key, $password = '')
     {
         self::initialize_static_variables();
@@ -30,6 +32,9 @@ abstract class PKCS8 extends Progenitor
             case 'id-Ed25519':
             case 'id-Ed448':
                 return self::loadEdDSA($key);
+            case 'id-X25519':
+            case 'id-X448':
+                return self::loadECDH($key);
         }
         $decoded = ASN1::decodeBER($key[$type . 'Algorithm']['parameters']->element);
         if (!$decoded) {
@@ -82,6 +87,29 @@ abstract class PKCS8 extends Progenitor
         }
         return $components;
     }
+    private static function loadECDH(array $key)
+    {
+        $components = [];
+        if (isset($key['privateKey'])) {
+            $components['curve'] = $key['privateKeyAlgorithm']['algorithm'] == 'id-X25519' ? new Curve25519() : new Curve448();
+            $expected = chr(ASN1::TYPE_OCTET_STRING) . ASN1::encodeLength($components['curve']::SIZE);
+            $privateKey = (string) $key['privateKey'];
+            if (substr($privateKey, 0, 2) != $expected) {
+                throw new RuntimeException('The first two bytes of the ' . $key['privateKeyAlgorithm']['algorithm'] . ' private key field should be 0x' . bin2hex($expected));
+            }
+            $components['dA'] = new BigInteger(substr($privateKey, 2), 256);
+        }
+        if (isset($key['publicKey'])) {
+            if (!isset($components['curve'])) {
+                $components['curve'] = $key['publicKeyAlgorithm']['algorithm'] == 'id-X25519' ? new Curve25519() : new Curve448();
+            }
+            $components['QA'] = [$components['curve']->convertInteger(new BigInteger(strrev($key['publicKey']), 256))];
+        }
+        if (isset($key['privateKey']) && !isset($components['QA'])) {
+            $components['QA'] = self::deriveMontgomeryPublicKey($components);
+        }
+        return $components;
+    }
     /**
      * @param BaseCurve $curve
      * @param mixed[] $publicKey
@@ -91,7 +119,7 @@ abstract class PKCS8 extends Progenitor
     {
         self::initialize_static_variables();
         if ($curve instanceof MontgomeryCurve) {
-            throw new UnsupportedCurveException('Montgomery Curves are not supported');
+            return self::wrapPublicKey(str_pad(strrev($publicKey[0]->toBytes()), $curve::SIZE, "\x00", \STR_PAD_RIGHT), null, $curve instanceof Curve25519 ? 'id-X25519' : 'id-X448', $options);
         }
         if ($curve instanceof TwistedEdwardsCurve) {
             return self::wrapPublicKey($curve->encodePoint($publicKey), null, $curve instanceof Ed25519 ? 'id-Ed25519' : 'id-Ed448', $options);
@@ -110,7 +138,7 @@ abstract class PKCS8 extends Progenitor
     {
         self::initialize_static_variables();
         if ($curve instanceof MontgomeryCurve) {
-            throw new UnsupportedCurveException('Montgomery Curves are not supported');
+            return self::wrapPrivateKey(chr(ASN1::TYPE_OCTET_STRING) . ASN1::encodeLength($curve::SIZE) . str_pad($privateKey->toBytes(), $curve::SIZE, "\x00", \STR_PAD_LEFT), [], null, $password, $curve instanceof Curve25519 ? 'id-X25519' : 'id-X448');
         }
         if ($curve instanceof TwistedEdwardsCurve) {
             return self::wrapPrivateKey(chr(ASN1::TYPE_OCTET_STRING) . ASN1::encodeLength($curve::SIZE) . $secret, [], null, $password, $curve instanceof Ed25519 ? 'id-Ed25519' : 'id-Ed448');

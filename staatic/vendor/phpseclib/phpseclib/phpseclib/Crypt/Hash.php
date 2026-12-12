@@ -36,6 +36,8 @@ class Hash
     private static $marker128;
     private static $maxwordrange64;
     private static $maxwordrange128;
+    private $k1;
+    private $k2;
     public function __construct($hash = 'sha256')
     {
         $this->setHash($hash);
@@ -76,7 +78,7 @@ class Hash
     public function setHash($hash)
     {
         $oldHash = $this->hashParam;
-        $this->hashParam = $hash = strtolower($hash);
+        $this->hashParam = $hash = strtolower(str_replace('/', '-', $hash));
         switch ($hash) {
             case 'umac-32':
             case 'umac-64':
@@ -89,6 +91,14 @@ class Hash
                 $this->length = abs(substr($hash, -3)) >> 3;
                 $this->algo = 'umac';
                 return;
+            case 'aes_cmac':
+                if ($oldHash != $this->hashParam) {
+                    $this->recomputeAESKey = \true;
+                }
+                $this->blockSize = 128;
+                $this->length = 16;
+                $this->algo = 'aes_cmac';
+                return;
             case 'md2-96':
             case 'md5-96':
             case 'sha1-96':
@@ -96,8 +106,8 @@ class Hash
             case 'sha256-96':
             case 'sha384-96':
             case 'sha512-96':
-            case 'sha512/224-96':
-            case 'sha512/256-96':
+            case 'sha512-224-96':
+            case 'sha512-256-96':
                 $hash = substr($hash, 0, -3);
                 $this->length = 12;
                 break;
@@ -109,14 +119,14 @@ class Hash
                 $this->length = 20;
                 break;
             case 'sha224':
-            case 'sha512/224':
+            case 'sha512-224':
             case 'sha3-224':
                 $this->length = 28;
                 break;
             case 'keccak256':
                 $this->paddingType = self::PADDING_KECCAK;
             case 'sha256':
-            case 'sha512/256':
+            case 'sha512-256':
             case 'sha3-256':
                 $this->length = 32;
                 break;
@@ -181,9 +191,9 @@ class Hash
                 $hash = ['Staatic\Vendor\phpseclib3\Crypt\Hash', \PHP_INT_SIZE == 8 ? 'sha3_64' : 'sha3_32'];
             }
         }
-        if ($hash == 'sha512/224' || $hash == 'sha512/256') {
+        if ($hash == 'sha512-224' || $hash == 'sha512-256') {
             if (version_compare(\PHP_VERSION, '7.1.0') < 0) {
-                $initial = $hash == 'sha512/256' ? ['22312194FC2BF72C', '9F555FA3C84C64C2', '2393B86B6F53B151', '963877195940EABD', '96283EE2A88EFFE3', 'BE5E1E2553863992', '2B0199FC2C85B8AA', '0EB72DDC81C52CA2'] : ['8C3D37C819544DA2', '73E1996689DCD4D6', '1DFAB7AE32FF9C82', '679DD514582F9FCF', '0F6D2B697BD44DA8', '77E36F7304C48942', '3F9D85A86A1D36C8', '1112E6AD91D692A1'];
+                $initial = $hash == 'sha512-256' ? ['22312194FC2BF72C', '9F555FA3C84C64C2', '2393B86B6F53B151', '963877195940EABD', '96283EE2A88EFFE3', 'BE5E1E2553863992', '2B0199FC2C85B8AA', '0EB72DDC81C52CA2'] : ['8C3D37C819544DA2', '73E1996689DCD4D6', '1DFAB7AE32FF9C82', '679DD514582F9FCF', '0F6D2B697BD44DA8', '77E36F7304C48942', '3F9D85A86A1D36C8', '1112E6AD91D692A1'];
                 for ($i = 0; $i < 8; $i++) {
                     if (\PHP_INT_SIZE == 8) {
                         list(, $initial[$i]) = unpack('J', pack('H*', $initial[$i]));
@@ -200,6 +210,13 @@ class Hash
             $b = $this->blockSize >> 3;
             $this->ipad = str_repeat(chr(0x36), $b);
             $this->opad = str_repeat(chr(0x5c), $b);
+        }
+        switch ($hash) {
+            case 'sha512-224':
+                $hash = 'sha512/224';
+                break;
+            case 'sha512-256':
+                $hash = 'sha512/256';
         }
         $this->algo = $hash;
         $this->computeKey();
@@ -445,6 +462,53 @@ class Hash
     public function hash($text)
     {
         $algo = $this->algo;
+        if ($algo == 'aes_cmac') {
+            $constZero = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+            if ($this->recomputeAESKey) {
+                if (!is_string($this->key)) {
+                    throw new InsufficientSetupException('No key has been set');
+                }
+                if (strlen($this->key) != 16) {
+                    throw new LengthException('Key must be 16 bytes long');
+                }
+                $constRb = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x87";
+                $this->c = new AES('ecb');
+                $this->c->setKey($this->key);
+                $this->c->disablePadding();
+                $l = $this->c->encrypt($constZero);
+                $msb = ($l & "\x80") == "\x80";
+                $l = new BigInteger($l, 256);
+                $l->setPrecision(128);
+                $l = $l->bitwise_leftShift(1)->toBytes();
+                $k1 = $msb ? $l ^ $constRb : $l | $constZero;
+                $msb = ($k1 & "\x80") == "\x80";
+                $k2 = new BigInteger($k1, 256);
+                $k2->setPrecision(128);
+                $k2 = $k2->bitwise_leftShift(1)->toBytes();
+                $k2 = $msb ? $k2 ^ $constRb : $k2 | $constZero;
+                $this->k1 = $k1;
+                $this->k2 = $k2;
+            }
+            $len = strlen($text);
+            $const_Bsize = 16;
+            $M = strlen($text) ? str_split($text, $const_Bsize) : [''];
+            $n = ceil($len / $const_Bsize);
+            if ($n == 0) {
+                $n = 1;
+                $flag = \false;
+            } else {
+                $flag = $len % $const_Bsize == 0;
+            }
+            $M_last = $flag ? $M[$n - 1] ^ $k1 : self::OMAC_padding($M[$n - 1], $const_Bsize) ^ $k2;
+            $x = $constZero;
+            $c =& $this->c;
+            for ($i = 0; $i < $n - 1; $i++) {
+                $y = $x ^ $M[$i];
+                $x = $c->encrypt($y);
+            }
+            $y = $M_last ^ $x;
+            return $c->encrypt($y);
+        }
         if ($algo == 'umac') {
             if ($this->recomputeAESKey) {
                 if (!is_string($this->nonce)) {
@@ -813,6 +877,11 @@ class Hash
             $hash = [self::add64($hash[0], $a), self::add64($hash[1], $b), self::add64($hash[2], $c), self::add64($hash[3], $d), self::add64($hash[4], $e), self::add64($hash[5], $f), self::add64($hash[6], $g), self::add64($hash[7], $h)];
         }
         return pack('J*', ...$hash);
+    }
+    private static function OMAC_padding($m, $length)
+    {
+        $count = $length - strlen($m) - 1;
+        return "{$m}\x80" . str_repeat("\x00", $count);
     }
     public function __toString()
     {

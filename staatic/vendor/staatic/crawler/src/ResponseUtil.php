@@ -3,6 +3,7 @@
 namespace Staatic\Crawler;
 
 use Staatic\Vendor\GuzzleHttp\Psr7\Uri;
+use InvalidArgumentException;
 use Staatic\Vendor\Psr\Http\Message\ResponseInterface;
 use Staatic\Vendor\Psr\Http\Message\StreamInterface;
 use Staatic\Vendor\Psr\Http\Message\UriInterface;
@@ -35,7 +36,11 @@ final class ResponseUtil
             return null;
         }
         $location = $response->getHeaderLine('Location');
-        return $location ? new Uri($location) : null;
+        try {
+            return $location ? new Uri($location) : null;
+        } catch (InvalidArgumentException $exception) {
+            return null;
+        }
     }
     public static function isErrorResponse(ResponseInterface $response): bool
     {

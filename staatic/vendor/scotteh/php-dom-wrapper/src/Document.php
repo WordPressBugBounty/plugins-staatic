@@ -4,6 +4,8 @@ declare (strict_types=1);
 namespace Staatic\Vendor\DOMWrap;
 
 use DOMDocument;
+use ReturnTypeWillChange;
+use DOMNode;
 use Staatic\Vendor\DOMWrap\Traits\CommonTrait;
 use Staatic\Vendor\DOMWrap\Traits\TraversalTrait;
 use Staatic\Vendor\DOMWrap\Traits\ManipulationTrait;
@@ -12,7 +14,7 @@ class Document extends DOMDocument
     use CommonTrait;
     use TraversalTrait;
     use ManipulationTrait;
-    protected $libxmlOptions = 0;
+    protected $libxmlOptions = \LIBXML_NONET | \LIBXML_HTML_NODEFDTD;
     protected $documentEncoding = null;
     public function __construct(string $version = '1.0', string $encoding = 'UTF-8')
     {
@@ -41,6 +43,7 @@ class Document extends DOMDocument
     }
     /**
      * @param NodeList $nodeList
+     * @return NodeList|DOMNode|null
      */
     public function result($nodeList)
     {
@@ -49,44 +52,68 @@ class Document extends DOMDocument
         }
         return null;
     }
-    public function parent()
+    /**
+     * @param string|NodeList|DOMNode|callable|null $selector
+     * @return \Staatic\Vendor\DOMWrap\Document|Element|NodeList|null
+     */
+    public function parent($selector = null)
     {
         return null;
     }
-    public function parents()
+    /**
+     * @param string|null $selector
+     */
+    public function parents($selector = null): NodeList
     {
         return $this->newNodeList();
     }
-    public function substituteWith($newNode): self
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
+    public function substituteWith($input): self
     {
-        $this->replaceChild($newNode, $this);
+        $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
+            foreach ($newNodes as $newNode) {
+                $node->replaceChild($newNode, $node);
+            }
+        });
         return $this;
     }
-    public function _clone()
+    public function _clone(): void
     {
-        return null;
+        return;
     }
-    public function getHtml(): string
+    /**
+     * @param bool $isIncludeAll
+     */
+    public function getHtml($isIncludeAll = \false): string
     {
-        return $this->getOuterHtml();
+        return $this->getOuterHtml($isIncludeAll);
     }
-    public function setHtml($html): self
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
+    public function setHtml($input): self
     {
-        if (!is_string($html) || trim($html) == '') {
+        if (!is_string($input) || trim($input) == '') {
             return $this;
         }
         $internalErrors = libxml_use_internal_errors(\true);
         if (\PHP_VERSION_ID < 80000) {
             $disableEntities = libxml_disable_entity_loader(\true);
-            $this->composeXmlNode($html);
+            $this->composeXmlNode($input);
             libxml_use_internal_errors($internalErrors);
             libxml_disable_entity_loader($disableEntities);
         } else {
-            $this->composeXmlNode($html);
+            $this->composeXmlNode($input);
             libxml_use_internal_errors($internalErrors);
         }
         return $this;
     }
+    /**
+     * @param string $html
+     * @param int $options
+     */
     public function loadHTML($html, $options = 0): bool
     {
         if ($options & \LIBXML_HTML_NOIMPLIED) {
@@ -103,9 +130,49 @@ class Document extends DOMDocument
         return $result;
     }
     /**
+     * @param DOMNode|null $node
+     * @return string|false
+     */
+    #[ReturnTypeWillChange]
+    public function saveHTML($node = null)
+    {
+        $target = $node ?: $this;
+        $i = 0;
+        $search = [];
+        $replace = [];
+        $escapes = [['attr' => 'src'], ['attr' => 'href'], ['attr' => 'action'], ['attr' => 'name', 'tag' => 'a']];
+        $nodes = $target->find('*[src],*[href],*[action],a[name]', 'descendant-or-self::');
+        foreach ($nodes as $node) {
+            foreach ($escapes as $escape) {
+                if ((!array_key_exists('tag', $escape) || strcasecmp($node->tagName, $escape['tag']) === 0) && $node->hasAttribute($escape['attr'])) {
+                    $value = $node->getAttribute($escape['attr']);
+                    $newName = 'DOMWRAP--ATTR-' . $i . '--' . $escape['attr'];
+                    $node->setAttribute($newName, $value);
+                    $node->removeAttribute($escape['attr']);
+                    $hasQuot = strstr($value, '"');
+                    $hasApos = strstr($value, "'");
+                    if ($hasQuot && $hasApos) {
+                        $value = str_replace('"', '&quot;', $value);
+                    }
+                    $char = '"';
+                    if ($hasQuot && !$hasApos) {
+                        $char = "'";
+                    }
+                    $searchValue = str_replace(['<', '>', '&'], ['&lt;', '&gt;', '&amp;'], $value);
+                    $search[] = $newName . '=' . $char . $searchValue . $char;
+                    $replace[] = $escape['attr'] . '=' . $char . $value . $char;
+                    $i++;
+                }
+            }
+        }
+        $html = parent::saveHTML($target);
+        $html = str_replace($search, $replace, $html);
+        return $html;
+    }
+    /**
      * @param string|null $encoding
      */
-    public function setEncoding($encoding = null)
+    public function setEncoding($encoding = null): void
     {
         $this->documentEncoding = $encoding;
     }
@@ -121,7 +188,7 @@ class Document extends DOMDocument
         }
         return $charset;
     }
-    private function detectEncoding(string $html)
+    private function detectEncoding(string $html): void
     {
         $charset = $this->getEncoding();
         if (is_null($charset)) {
@@ -155,7 +222,7 @@ class Document extends DOMDocument
         }
         return $html;
     }
-    private function composeXmlNode($html)
+    private function composeXmlNode(string $html): void
     {
         $this->detectEncoding($html);
         $html = $this->convertToUtf8($html);

@@ -149,7 +149,7 @@ abstract class PHP extends Engine
      * @param mixed[] $x_value
      * @param mixed[] $y_value
      */
-    public static function subtractHelper($x_value, $x_negative, $y_value, $y_negative)
+    protected static function subtractHelper($x_value, $x_negative, $y_value, $y_negative)
     {
         $x_size = count($x_value);
         $y_size = count($y_value);
@@ -274,6 +274,9 @@ abstract class PHP extends Engine
             $quotient = new static();
             $remainder = new static();
             $quotient->value = $q;
+            if ($this->is_negative && $r) {
+                $r = $y->value[0] - $r;
+            }
             $remainder->value = [$r];
             $quotient->is_negative = $this->is_negative != $y->is_negative;
             return [$this->normalize($quotient), $this->normalize($remainder)];
@@ -363,7 +366,7 @@ abstract class PHP extends Engine
         }
         $x->rshift($shift);
         $quotient->is_negative = $x_sign != $y_sign;
-        if ($x_sign) {
+        if ($x_sign && count($x->value)) {
             $y->rshift($shift);
             $x = $y->subtract($x);
         }
@@ -756,7 +759,10 @@ abstract class PHP extends Engine
             }
             $vals[] = $digit;
         }
-        while ($vals[count($vals) - 1] == 0) {
+        if (!count($vals)) {
+            return [];
+        }
+        while (count($vals) && $vals[count($vals) - 1] == 0) {
             unset($vals[count($vals) - 1]);
         }
         return array_reverse($vals);

@@ -28,7 +28,11 @@ abstract class MSBLOB
         if (strlen($key) < 20) {
             throw new UnexpectedValueException('Key appears to be malformed');
         }
-        extract(unpack('atype/aversion/vreserved/Valgo', Strings::shift($key, 8)));
+        $unpacked = unpack('atype/aversion/vreserved/Valgo', Strings::shift($key, 8));
+        $type = $unpacked['type'];
+        $version = $unpacked['version'];
+        $reserved = $unpacked['reserved'];
+        $algo = $unpacked['algo'];
         switch (ord($type)) {
             case self::PUBLICKEYBLOB:
             case self::PUBLICKEYBLOBEX:
@@ -48,7 +52,10 @@ abstract class MSBLOB
             default:
                 throw new UnexpectedValueException('Key appears to be malformed');
         }
-        extract(unpack('Vmagic/Vbitlen/a4pubexp', Strings::shift($key, 12)));
+        $unpacked = unpack('Vmagic/Vbitlen/a4pubexp', Strings::shift($key, 12));
+        $magic = $unpacked['magic'];
+        $bitlen = $unpacked['bitlen'];
+        $pubexp = $unpacked['pubexp'];
         switch ($magic) {
             case self::RSA2:
                 $components['isPublicKey'] = \false;

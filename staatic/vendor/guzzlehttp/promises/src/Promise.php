@@ -13,6 +13,7 @@ class Promise implements PromiseInterface
     private $cancelFn;
     private $waitFn;
     private $waitList;
+    private $handlersBefore = [];
     private $handlers = [];
     public function __construct(?callable $waitFn = null, ?callable $cancelFn = null)
     {
@@ -107,11 +108,28 @@ class Promise implements PromiseInterface
         $this->state = $state;
         $this->result = $value;
         $handlers = $this->handlers;
-        $this->handlers = null;
+        $before = $this->handlersBefore;
+        $this->handlers = $this->handlersBefore = null;
         $this->waitList = $this->waitFn = null;
         $this->cancelFn = null;
         if (!$handlers) {
             return;
+        }
+        if ($value instanceof Promise && State::isPending($value)) {
+            if ($value->handlers === []) {
+                $value->handlers = $handlers;
+                $value->handlersBefore = $before;
+            } elseif (count($value->handlers) + count($value->handlersBefore) < count($handlers) + count($before)) {
+                array_push($before, ...array_reverse($value->handlers), ...$value->handlersBefore);
+                $value->handlers = $handlers;
+                $value->handlersBefore = $before;
+            } else {
+                array_push($value->handlers, ...array_reverse($before), ...$handlers);
+            }
+            return;
+        }
+        if ($before) {
+            $handlers = array_merge(array_reverse($before), $handlers);
         }
         if (!is_object($value) || !method_exists($value, 'then')) {
             $id = $state === self::FULFILLED ? 1 : 2;
@@ -120,24 +138,31 @@ class Promise implements PromiseInterface
                     self::callHandler($id, $value, $handler);
                 }
             });
-        } elseif ($value instanceof Promise && Is::pending($value)) {
-            $value->handlers = array_merge($value->handlers, $handlers);
         } else {
-            $value->then(static function ($value) use ($handlers): void {
-                foreach ($handlers as $handler) {
-                    self::callHandler(1, $value, $handler);
-                }
-            }, static function ($reason) use ($handlers): void {
-                foreach ($handlers as $handler) {
-                    self::callHandler(2, $reason, $handler);
-                }
-            });
+            try {
+                $value->then(static function ($value) use (&$handlers): void {
+                    foreach ($handlers as $handler) {
+                        self::callHandler(1, $value, $handler);
+                    }
+                }, static function ($reason) use (&$handlers): void {
+                    foreach ($handlers as $handler) {
+                        self::callHandler(2, $reason, $handler);
+                    }
+                });
+            } catch (Throwable $e) {
+                Utils::queue()->add(static function () use ($e, $handlers): void {
+                    foreach ($handlers as $handler) {
+                        self::callHandler(2, $e, $handler);
+                    }
+                });
+                $handlers = [];
+            }
         }
     }
     private static function callHandler(int $index, $value, array $handler): void
     {
         $promise = $handler[0];
-        if (Is::settled($promise)) {
+        if (State::isSettled($promise)) {
             return;
         }
         try {
@@ -151,7 +176,9 @@ class Promise implements PromiseInterface
                 $promise->reject($value);
             }
         } catch (Throwable $reason) {
-            $promise->reject($reason);
+            if (State::isPending($promise)) {
+                $promise->reject($reason);
+            }
         }
     }
     private function waitIfPending(): void

@@ -2,7 +2,6 @@
 
 namespace Staatic\Framework\DeployStrategy;
 
-use Exception;
 use InvalidArgumentException;
 use Staatic\Vendor\phpseclib3\Crypt\PublicKeyLoader;
 use Staatic\Vendor\phpseclib3\Net\SFTP;
@@ -109,7 +108,7 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         $this->loggerContext = ['deploymentId' => $deployment->id()];
         $localFileHashes = [];
         $localFileResultIds = [];
-        $results = $this->resultRepository->findByBuildIdPendingDeployment($deployment->buildId(), $deployment->id());
+        $results = $this->resultRepository->findByBuildId($deployment->buildId());
         foreach ($results as $result) {
             try {
                 $filePath = $this->determineFilePath($result->url()->getPath());
@@ -125,14 +124,22 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
             $localFileResultIds[$filePath] = $result->id();
         }
         $this->ensureSftpIsConnected();
-        $remoteFiles = $this->listRemoteFiles();
-        $remoteFileHashes = [];
-        foreach ($remoteFiles as $filePath => $sha1) {
-            $remoteFileHashes[$filePath] = $sha1;
+        $this->ensureRemoteDirectory($this->targetDirectory);
+        $metaFile = $this->metaFilePath();
+        $remoteFileHashes = $this->readManifest($metaFile) ?? $this->readManifest("{$metaFile}.old");
+        if ($remoteFileHashes === null) {
+            $this->logger->notice('Remote file list does not yet exist, assuming new empty target.');
+            $remoteFileHashes = [];
+        }
+        $pending = $this->readManifest("{$metaFile}.tmp", \true);
+        if ($pending !== null) {
+            $this->deleteStaleFiles(['deleteFiles' => array_keys(array_diff_key($pending, $localFileHashes, $remoteFileHashes))]);
+            $remoteFileHashes = array_fill_keys(array_keys($remoteFileHashes), null);
         }
         $diff = $this->diffDeploymentFiles($localFileHashes, $remoteFileHashes);
-        $metaFile = $this->metaFilePath();
-        $this->sftp->put("{$metaFile}.tmp", json_encode($localFileHashes, \JSON_UNESCAPED_SLASHES));
+        if (!$this->sftp->put("{$metaFile}.tmp", json_encode($localFileHashes, \JSON_UNESCAPED_SLASHES))) {
+            throw new RuntimeException("Unable to upload temporary SFTP metadata file '{$metaFile}.tmp'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError()));
+        }
         $resultIds = [];
         foreach ($diff['keep'] as $key => $hash) {
             $resultIds[] = $localFileResultIds[$key];
@@ -147,15 +154,26 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         $this->logger->info(sprintf('Deployment initiated (unmodified files: %d, modified files: "%s", removed files: "%s")', count($diff['keep']), implode('", "', array_keys($diff['upload'])), implode('", "', array_keys($diff['delete']))), $this->loggerContext);
         return ['deleteFiles' => array_keys($diff['delete'])];
     }
-    private function listRemoteFiles(): iterable
+    private function readManifest(string $path, bool $pending = \false): ?array
     {
-        $metaFile = $this->metaFilePath();
-        if (!$this->sftp->file_exists($metaFile)) {
-            $this->logger->notice("Remote file list does not yet exist, assuming new empty target.");
-            return [];
+        $previousErrors = count($this->sftp->getSFTPErrors());
+        $meta = $this->sftp->get($path);
+        if ($meta === \false) {
+            $error = $this->sftpErrorSince($previousErrors);
+            if ($this->isMissingFileError($error)) {
+                return null;
+            }
+            throw new RuntimeException("Unable to read SFTP metadata file '{$path}'" . $this->serverErrorSuffix($error));
         }
-        $meta = $this->sftp->get($metaFile);
-        return json_decode($meta, \true);
+        $manifest = json_decode($meta, \true);
+        if (!is_array($manifest)) {
+            if ($pending) {
+                $this->logger->warning("The SFTP metadata file '{$path}' of an interrupted deployment is incomplete or invalid, so every file is uploaded again; files only that deployment uploaded are left on the server", $this->loggerContext);
+                return [];
+            }
+            throw new RuntimeException("Invalid SFTP metadata file '{$path}'");
+        }
+        return $manifest;
     }
     private function isDotFile(string $path): bool
     {
@@ -172,28 +190,22 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         $this->ensureSftpIsConnected();
         foreach ($results as $result) {
             try {
-                try {
-                    $filePath = $this->determineFilePath($result->url()->getPath());
-                } catch (UnsafePathException $e) {
-                    $this->logger->debug("Skipped result #{$result->id()}: its path cannot be deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
-                    continue;
-                }
-                assert(strncmp($filePath, '/', strlen('/')) === 0);
-                if (!$this->isInsideTargetDirectory($filePath)) {
-                    continue;
-                }
-                $resource = $this->resourceRepository->find($result->sha1());
-                if ($resource === null) {
-                    throw new RuntimeException("Unable to find resource for result {$result->sha1()}: is the resource repository configured correctly?");
-                }
-                $fileDirectory = dirname($filePath);
-                if (!$this->sftp->is_dir($fileDirectory)) {
-                    $this->sftp->mkdir($fileDirectory, -1, \true);
-                }
-                $this->sftp->put($filePath, StreamConverter::streamToResource($resource->content()));
-            } catch (Exception $e) {
-                $this->logger->error("Deployment of result #{$result->id()} failed: {$e->getMessage()}", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                $filePath = $this->determineFilePath($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                $this->logger->debug("Skipped result #{$result->id()}: its path cannot be deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
                 continue;
+            }
+            assert(strncmp($filePath, '/', strlen('/')) === 0);
+            if (!$this->isInsideTargetDirectory($filePath)) {
+                continue;
+            }
+            $resource = $this->resourceRepository->find($result->sha1());
+            if ($resource === null) {
+                throw new RuntimeException("Unable to find resource for result {$result->sha1()}: is the resource repository configured correctly?");
+            }
+            $this->ensureRemoteDirectory(dirname($filePath));
+            if (!$this->sftp->put($filePath, StreamConverter::streamToResource($resource->content()))) {
+                throw new RuntimeException("Unable to upload SFTP file '{$filePath}'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError()));
             }
             $this->logger->info("Deployment of result #{$result->id()} was successful", array_merge($this->loggerContext, ['resultId' => $result->id()]));
         }
@@ -219,15 +231,70 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
                 $this->logger->warning("Not removing '{$filePath}' from the server: it does not lie inside {$this->targetDirectory}", $this->loggerContext);
                 continue;
             }
-            $this->sftp->delete($filePath);
+            $this->deleteFileIfPresent($filePath);
         }
     }
     private function swapMetaFile(): void
     {
         $metaFile = $this->metaFilePath();
-        $this->sftp->rename($metaFile, "{$metaFile}.old");
-        $this->sftp->rename("{$metaFile}.tmp", $metaFile);
-        $this->sftp->delete("{$metaFile}.old");
+        $backup = "{$metaFile}.old";
+        $hasBackup = $this->sftp->file_exists($backup);
+        if ($this->sftp->file_exists($metaFile)) {
+            if ($hasBackup) {
+                $this->deleteFileIfPresent($backup);
+            }
+            if (!$this->sftp->rename($metaFile, $backup)) {
+                throw new RuntimeException("Unable to back up SFTP metadata file '{$metaFile}'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError()));
+            }
+            $hasBackup = \true;
+        }
+        if (!$this->sftp->rename("{$metaFile}.tmp", $metaFile)) {
+            $message = "Unable to publish SFTP metadata file '{$metaFile}'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError());
+            if ($hasBackup && !$this->sftp->rename($backup, $metaFile)) {
+                $message .= ". Unable to restore its backup '{$backup}'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError());
+            }
+            throw new RuntimeException($message);
+        }
+        if ($hasBackup) {
+            $this->deleteFileIfPresent($backup);
+        }
+    }
+    private function deleteFileIfPresent(string $path): void
+    {
+        $previousErrors = count($this->sftp->getSFTPErrors());
+        if ($this->sftp->delete($path, \false)) {
+            return;
+        }
+        $error = $this->sftpErrorSince($previousErrors);
+        if (!$this->isMissingFileError($error)) {
+            throw new RuntimeException("Unable to delete SFTP file '{$path}'" . $this->serverErrorSuffix($error));
+        }
+    }
+    private function sftpErrorSince(int $previousErrors): ?string
+    {
+        return count($this->sftp->getSFTPErrors()) > $previousErrors ? $this->sftp->getLastSFTPError() : null;
+    }
+    private function isMissingFileError(?string $error): bool
+    {
+        $status = explode(':', $error ?? '', 2)[0];
+        $qualifiedName = strrchr($status, '\\');
+        return ($qualifiedName === \false ? $status : substr($qualifiedName, 1)) === 'NET_SFTP_STATUS_NO_SUCH_FILE';
+    }
+    private function ensureRemoteDirectory(string $path): void
+    {
+        if (!$this->sftp->is_dir($path) && !$this->sftp->mkdir($path, -1, \true)) {
+            $this->logger->warning("Unable to create SFTP directory '{$path}'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError()), $this->loggerContext);
+        }
+    }
+    private function serverErrorSuffix(?string $error): string
+    {
+        if ($error === null || trim($error) === '') {
+            return '';
+        }
+        $secrets = array_filter(array_merge([$this->username, $this->password, $this->sshKeyPassword, $this->sshKey], is_array(preg_split('/\R/', $this->sshKey ?? '')) ? preg_split('/\R/', $this->sshKey ?? '') : iterator_to_array(preg_split('/\R/', $this->sshKey ?? ''))), static function (?string $value) : bool {
+            return $value !== null && $value !== '';
+        });
+        return ': ' . trim(strtr($error, array_fill_keys($secrets, '[redacted]')));
     }
     private function determineFilePath(string $path): string
     {
@@ -254,9 +321,15 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
     }
     private function ensureSftpIsConnected(): void
     {
-        if ($this->sftp->isConnected()) {
+        if ($this->sftp->isConnected() && $this->sftp->isAuthenticated()) {
             return;
         }
-        $this->sftp->login($this->username, $this->sshKey ? PublicKeyLoader::load($this->sshKey, $this->sshKeyPassword ?: \false) : $this->password);
+        if (!$this->sftp->login($this->username, $this->sshKey ? PublicKeyLoader::load($this->sshKey, $this->sshKeyPassword ?: \false) : $this->password)) {
+            $error = $this->sftp->getLastError();
+            if (trim($error ?? '') === '' && $this->sftp->getAuthMethodsToContinue() !== null) {
+                $error = 'SSH_MSG_USERAUTH_FAILURE';
+            }
+            throw new RuntimeException('Unable to authenticate with the SFTP server' . $this->serverErrorSuffix($error));
+        }
     }
 }

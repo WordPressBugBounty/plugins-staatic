@@ -39,7 +39,7 @@ final class AsyncResponse implements ResponseInterface, StreamableInterface
     private $passthru;
     private $stream;
     private $yieldedState;
-    public function __construct(HttpClientInterface $client, string $method, string $url, array $options, callable $passthru = null)
+    public function __construct(HttpClientInterface $client, string $method, string $url, array $options, ?callable $passthru = null)
     {
         $this->client = $client;
         $this->shouldBuffer = $options['buffer'] ?? \true;
@@ -51,7 +51,7 @@ final class AsyncResponse implements ResponseInterface, StreamableInterface
         }
         $this->response = $client->request($method, $url, ['buffer' => \false] + $options);
         $this->passthru = $passthru;
-        $this->initializer = static function (self $response, float $timeout = null) {
+        $this->initializer = static function (self $response, ?float $timeout = null) {
             if (null === $response->shouldBuffer) {
                 return \false;
             }
@@ -258,7 +258,7 @@ final class AsyncResponse implements ResponseInterface, StreamableInterface
             }
         }
     }
-    private static function passthru(HttpClientInterface $client, self $r, ChunkInterface $chunk, SplObjectStorage $asyncMap = null): Generator
+    private static function passthru(HttpClientInterface $client, self $r, ChunkInterface $chunk, ?SplObjectStorage $asyncMap = null): Generator
     {
         $r->stream = null;
         $response = $r->response;

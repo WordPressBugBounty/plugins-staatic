@@ -64,7 +64,7 @@ final class CrawlUrl
             throw new InvalidArgumentException("The URL should be absolute: '{$url}'.");
         }
     }
-    public static function create(UriInterface $url, self $parentCrawlUrl = null, bool $isRedirected = \false, array $tags = [], ?UriInterface $transformedUrl = null, ?UriInterface $normalizedUrl = null): self
+    public static function create(UriInterface $url, ?self $parentCrawlUrl = null, bool $isRedirected = \false, array $tags = [], ?UriInterface $transformedUrl = null, ?UriInterface $normalizedUrl = null): self
     {
         if ($isRedirected && $parentCrawlUrl === null) {
             throw new LogicException('A redirected crawl URL requires parent crawl URL.');

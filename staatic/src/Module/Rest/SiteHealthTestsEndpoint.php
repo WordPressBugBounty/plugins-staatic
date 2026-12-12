@@ -15,7 +15,7 @@ final class SiteHealthTestsEndpoint implements ModuleInterface
      */
     private $healthChecks;
 
-    public const NAMESPACE = 'staatic-health/v1';
+    public const REST_NAMESPACE = 'staatic-health/v1';
 
     public const ENDPOINT_LOOPBACK_REQUESTS = '/tests/loopback-requests';
 
@@ -31,7 +31,7 @@ final class SiteHealthTestsEndpoint implements ModuleInterface
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, self::ENDPOINT_LOOPBACK_REQUESTS, [[
+        register_rest_route(self::REST_NAMESPACE, self::ENDPOINT_LOOPBACK_REQUESTS, [[
             'methods' => 'GET',
             'callback' => [$this->healthChecks, 'loopbackRequestsTest'],
             'permission_callback' => [$this, 'permissionCallback'],

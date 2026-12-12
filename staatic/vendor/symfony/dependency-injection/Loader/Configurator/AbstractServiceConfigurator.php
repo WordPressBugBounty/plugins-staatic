@@ -12,7 +12,7 @@ abstract class AbstractServiceConfigurator extends AbstractConfigurator
      * @var mixed[]
      */
     private $defaultTags = [];
-    public function __construct(ServicesConfigurator $parent, Definition $definition, string $id = null, array $defaultTags = [])
+    public function __construct(ServicesConfigurator $parent, Definition $definition, ?string $id = null, array $defaultTags = [])
     {
         $this->parent = $parent;
         $this->definition = $definition;
@@ -80,7 +80,7 @@ abstract class AbstractServiceConfigurator extends AbstractConfigurator
         $this->__destruct();
         return $this->parent->stack($id, $services);
     }
-    final public function __invoke(string $id, string $class = null): ServiceConfigurator
+    final public function __invoke(string $id, ?string $class = null): ServiceConfigurator
     {
         $this->__destruct();
         return $this->parent->set($id, $class);

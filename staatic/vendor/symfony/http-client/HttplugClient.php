@@ -66,7 +66,7 @@ final class HttplugClient implements HttplugInterface, HttpAsyncClient, RequestF
      * @var HttplugWaitLoop
      */
     private $waitLoop;
-    public function __construct(HttpClientInterface $client = null, ResponseFactoryInterface $responseFactory = null, StreamFactoryInterface $streamFactory = null)
+    public function __construct(?HttpClientInterface $client = null, ?ResponseFactoryInterface $responseFactory = null, ?StreamFactoryInterface $streamFactory = null)
     {
         $this->client = $client ?? HttpClient::create();
         $streamFactory = $streamFactory ?? ($responseFactory instanceof StreamFactoryInterface ? $responseFactory : null);
@@ -231,7 +231,7 @@ final class HttplugClient implements HttplugInterface, HttpAsyncClient, RequestF
             $this->client->reset();
         }
     }
-    private function sendPsr7Request(RequestInterface $request, bool $buffer = null): ResponseInterface
+    private function sendPsr7Request(RequestInterface $request, ?bool $buffer = null): ResponseInterface
     {
         try {
             $body = $request->getBody();

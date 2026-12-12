@@ -15,9 +15,9 @@ class Autowire
      */
     public $value;
     /**
-     * @param string|mixed[] $value
+     * @param string|mixed[]|null $value
      */
-    public function __construct($value = null, string $service = null, string $expression = null)
+    public function __construct($value = null, ?string $service = null, ?string $expression = null)
     {
         if (!($service xor $expression xor null !== $value)) {
             throw new LogicException('#[Autowire] attribute must declare exactly one of $service, $expression, or $value.');

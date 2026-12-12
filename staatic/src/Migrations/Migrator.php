@@ -78,7 +78,7 @@ final class Migrator implements LoggerAwareInterface
         }
     }
 
-    private function findDirection(string $targetVersion = null, ?string $installedVersion = null): string
+    private function findDirection(?string $targetVersion = null, ?string $installedVersion = null): string
     {
         if ($installedVersion === '0.0.0') {
             return self::DIRECTION_UP;

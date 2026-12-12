@@ -146,7 +146,9 @@ abstract class Engine implements JsonSerializable
             $temp = $temp->modInverse($n);
             return $this->normalize($n->subtract($temp));
         }
-        extract($this->extendedGCD($n));
+        $extended = $this->extendedGCD($n);
+        $gcd = $extended['gcd'];
+        $x = $extended['x'];
         if (!$gcd->equals(static::$one[static::class])) {
             return \false;
         }
@@ -169,6 +171,23 @@ abstract class Engine implements JsonSerializable
         $this->is_negative = $temp->is_negative;
         if ($this->precision > 0) {
             $this->setPrecision($this->precision);
+        }
+    }
+    public function __serialize()
+    {
+        $result = ['hex' => $this->toHex(\true)];
+        if ($this->precision > 0) {
+            $result['precision'] = $this->precision;
+        }
+        return $result;
+    }
+    public function __unserialize(array $data)
+    {
+        $temp = new static($data['hex'], -16);
+        $this->value = $temp->value;
+        $this->is_negative = $temp->is_negative;
+        if (isset($data['precision']) && $data['precision'] > 0) {
+            $this->setPrecision($data['precision']);
         }
     }
     #[ReturnTypeWillChange]
@@ -242,7 +261,7 @@ abstract class Engine implements JsonSerializable
         $carry = 0;
         for ($i = strlen($x) - 1; $i >= 0; --$i) {
             $temp = ord($x[$i]) << $shift | $carry;
-            $x[$i] = chr($temp);
+            $x[$i] = chr($temp & 0xff);
             $carry = $temp >> 8;
         }
         $carry = $carry != 0 ? chr($carry) : '';
@@ -312,6 +331,9 @@ abstract class Engine implements JsonSerializable
     protected function powModOuter($e, $n)
     {
         $n = $this->bitmask !== \false && $this->bitmask->compare($n) < 0 ? $this->bitmask : $n->abs();
+        if ($n->equals(static::$one[static::class])) {
+            return $this->normalize(new static());
+        }
         if ($e->compare(new static()) < 0) {
             $e = $e->abs();
             $temp = $this->modInverse($n);
@@ -320,7 +342,7 @@ abstract class Engine implements JsonSerializable
             }
             return $this->normalize($temp->powModInner($e, $n));
         }
-        if ($this->compare($n) > 0) {
+        if ($this->compare($n) > 0 || $this->isNegative()) {
             list(, $temp) = $this->divide($n);
             return $temp->powModInner($e, $n);
         }
@@ -375,12 +397,16 @@ abstract class Engine implements JsonSerializable
     }
     public static function random($size)
     {
-        extract(static::minMaxBits($size));
+        $minMax = static::minMaxBits($size);
+        $min = $minMax['min'];
+        $max = $minMax['max'];
         return static::randomRange($min, $max);
     }
     public static function randomPrime($size)
     {
-        extract(static::minMaxBits($size));
+        $minMax = static::minMaxBits($size);
+        $min = $minMax['min'];
+        $max = $minMax['max'];
         return static::randomRangePrime($min, $max);
     }
     /**
@@ -587,7 +613,7 @@ abstract class Engine implements JsonSerializable
                     break 2;
             }
         }
-        if ($comp == 1) {
+        if ($g->pow($n)->compare($this) > 0) {
             $g = $g->subtract($step);
         }
         $root = $g;

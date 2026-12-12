@@ -13,7 +13,7 @@ abstract class BuiltIn extends BCMath
     protected static function powModHelper($x, $e, $n)
     {
         $temp = new BCMath();
-        $temp->value = bcpowmod($x->value, $e->value, $n->value);
+        $temp->value = bcpowmod($x->value, $e->value, $n->value, 0);
         return $x->normalize($temp);
     }
 }

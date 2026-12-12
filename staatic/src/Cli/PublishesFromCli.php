@@ -142,7 +142,7 @@ trait PublishesFromCli
      */
     protected function handleFailure($publication, $taskName, $failure): void
     {
-        update_option('staatic_current_publication_id', '');
+        $this->publicationRepository->clearCurrentPublication($publication->id());
         $publication->markFailed();
         $this->publicationRepository->update($publication);
         $this->logger->critical(sprintf(

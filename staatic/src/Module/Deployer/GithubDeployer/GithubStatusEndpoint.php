@@ -20,7 +20,7 @@ final class GithubStatusEndpoint implements ModuleInterface
      */
     private $httpClientFactory;
 
-    public const NAMESPACE = 'staatic-github/v1';
+    public const REST_NAMESPACE = 'staatic-github/v1';
 
     public const ENDPOINT = '/github-status';
 
@@ -36,7 +36,7 @@ final class GithubStatusEndpoint implements ModuleInterface
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, self::ENDPOINT, [[
+        register_rest_route(self::REST_NAMESPACE, self::ENDPOINT, [[
             'methods' => 'POST',
             'callback' => [$this, 'render'],
             'permission_callback' => [$this, 'permissionCallback'],

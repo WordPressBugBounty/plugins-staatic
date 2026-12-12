@@ -55,7 +55,7 @@ class XmlFileLoader extends FileLoader
         }
         return null;
     }
-    private function loadXml(DOMDocument $xml, string $path, DOMNode $root = null): void
+    private function loadXml(DOMDocument $xml, string $path, ?DOMNode $root = null): void
     {
         $defaults = $this->getServiceDefaults($xml, $path, $root);
         $this->processAnonymousServices($xml, $path, $root);
@@ -83,13 +83,13 @@ class XmlFileLoader extends FileLoader
         }
         return 'xml' === $type;
     }
-    private function parseParameters(DOMDocument $xml, string $file, DOMNode $root = null)
+    private function parseParameters(DOMDocument $xml, string $file, ?DOMNode $root = null)
     {
         if ($parameters = $this->getChildren($root ?? $xml->documentElement, 'parameters')) {
             $this->container->getParameterBag()->add($this->getArgumentsAsPhp($parameters[0], 'parameter', $file));
         }
     }
-    private function parseImports(DOMDocument $xml, string $file, DOMNode $root = null)
+    private function parseImports(DOMDocument $xml, string $file, ?DOMNode $root = null)
     {
         $xpath = new DOMXPath($xml);
         $xpath->registerNamespace('container', self::NS);
@@ -102,7 +102,7 @@ class XmlFileLoader extends FileLoader
             $this->import($import->getAttribute('resource'), XmlUtils::phpize($import->getAttribute('type')) ?: null, XmlUtils::phpize($import->getAttribute('ignore-errors')) ?: \false, $file);
         }
     }
-    private function parseDefinitions(DOMDocument $xml, string $file, Definition $defaults, DOMNode $root = null)
+    private function parseDefinitions(DOMDocument $xml, string $file, Definition $defaults, ?DOMNode $root = null)
     {
         $xpath = new DOMXPath($xml);
         $xpath->registerNamespace('container', self::NS);
@@ -150,7 +150,7 @@ class XmlFileLoader extends FileLoader
             }
         }
     }
-    private function getServiceDefaults(DOMDocument $xml, string $file, DOMNode $root = null): Definition
+    private function getServiceDefaults(DOMDocument $xml, string $file, ?DOMNode $root = null): Definition
     {
         $xpath = new DOMXPath($xml);
         $xpath->registerNamespace('container', self::NS);
@@ -321,7 +321,7 @@ class XmlFileLoader extends FileLoader
         $this->validateExtensions($dom, $file);
         return $dom;
     }
-    private function processAnonymousServices(DOMDocument $xml, string $file, DOMNode $root = null)
+    private function processAnonymousServices(DOMDocument $xml, string $file, ?DOMNode $root = null)
     {
         $definitions = [];
         $count = 0;

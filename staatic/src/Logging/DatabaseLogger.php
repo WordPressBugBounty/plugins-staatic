@@ -29,9 +29,6 @@ final class DatabaseLogger implements LoggerInterface
      */
     public function log($level, $message, $context = []): void
     {
-        if (isset($context['failure'])) {
-            $context['failure'] = (string) $context['failure'];
-        }
         $this->repository->add(
             new LogEntry($this->repository->nextId(), new DateTimeImmutable(), $level, $message, $context)
         );

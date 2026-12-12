@@ -4,6 +4,7 @@ declare (strict_types=1);
 namespace Staatic\Vendor\DOMWrap\Traits;
 
 use DOMDocument;
+use DOMNode;
 use Staatic\Vendor\DOMWrap\NodeList;
 trait NodeTrait
 {
@@ -20,6 +21,7 @@ trait NodeTrait
     }
     /**
      * @param NodeList $nodeList
+     * @return NodeList|DOMNode|null
      */
     public function result($nodeList)
     {

@@ -11,8 +11,11 @@ use RecursiveIteratorIterator;
 
 class NodeCollection implements Countable, ArrayAccess, RecursiveIterator
 {
+    /**
+     * @var mixed[]
+     */
     protected $nodes = [];
-    public function __construct(iterable $nodes = null)
+    public function __construct(?iterable $nodes = null)
     {
         if (!is_iterable($nodes)) {
             $nodes = [];
@@ -25,15 +28,26 @@ class NodeCollection implements Countable, ArrayAccess, RecursiveIterator
     {
         return count($this->nodes);
     }
+    /**
+     * @param mixed $offset
+     */
     public function offsetExists($offset): bool
     {
         return isset($this->nodes[$offset]);
     }
+    /**
+     * @param mixed $offset
+     * @return mixed
+     */
     #[ReturnTypeWillChange]
     public function offsetGet($offset)
     {
         return isset($this->nodes[$offset]) ? $this->nodes[$offset] : null;
     }
+    /**
+     * @param mixed $offset
+     * @param mixed $value
+     */
     public function offsetSet($offset, $value): void
     {
         if (is_null($offset)) {
@@ -42,6 +56,9 @@ class NodeCollection implements Countable, ArrayAccess, RecursiveIterator
             $this->nodes[$offset] = $value;
         }
     }
+    /**
+     * @param mixed $offset
+     */
     public function offsetUnset($offset): void
     {
         unset($this->nodes[$offset]);
@@ -65,25 +82,29 @@ class NodeCollection implements Countable, ArrayAccess, RecursiveIterator
         }
         return \false;
     }
+    /**
+     * @return mixed
+     */
     #[ReturnTypeWillChange]
     public function current()
     {
         return current($this->nodes);
     }
+    /**
+     * @return mixed
+     */
     #[ReturnTypeWillChange]
     public function key()
     {
         return key($this->nodes);
     }
-    #[ReturnTypeWillChange]
-    public function next()
+    public function next(): void
     {
-        return next($this->nodes);
+        next($this->nodes);
     }
-    #[ReturnTypeWillChange]
-    public function rewind()
+    public function rewind(): void
     {
-        return reset($this->nodes);
+        reset($this->nodes);
     }
     public function valid(): bool
     {

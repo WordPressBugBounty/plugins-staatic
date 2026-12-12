@@ -5,10 +5,12 @@ namespace Staatic\Vendor\phpseclib3\Crypt;
 use ReflectionClass;
 use RuntimeException;
 use InvalidArgumentException;
+use UnexpectedValueException;
 use Staatic\Vendor\phpseclib3\Crypt\Common\AsymmetricKey;
 use Staatic\Vendor\phpseclib3\Crypt\DSA\Parameters;
 use Staatic\Vendor\phpseclib3\Crypt\DSA\PrivateKey;
 use Staatic\Vendor\phpseclib3\Crypt\DSA\PublicKey;
+use Staatic\Vendor\phpseclib3\Exception\BadConfigurationException;
 use Staatic\Vendor\phpseclib3\Exception\InsufficientSetupException;
 use Staatic\Vendor\phpseclib3\Math\BigInteger;
 abstract class DSA extends AsymmetricKey
@@ -19,6 +21,7 @@ abstract class DSA extends AsymmetricKey
     protected $g;
     protected $y;
     protected $sigFormat;
+    protected static $forcedEngine = null;
     protected $shortFormat;
     public static function createParameters($L = 2048, $N = 224)
     {
@@ -26,9 +29,6 @@ abstract class DSA extends AsymmetricKey
         $class = new ReflectionClass(static::class);
         if ($class->isFinal()) {
             throw new RuntimeException('createParameters() should not be called from final classes (' . static::class . ')');
-        }
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
         }
         switch (\true) {
             case $N == 160:
@@ -66,12 +66,15 @@ abstract class DSA extends AsymmetricKey
     public static function createKey(...$args)
     {
         self::initialize_static_variables();
+        if (self::$forcedEngine == 'libsodium') {
+            throw new BadConfigurationException('Engine ' . self::$forcedEngine . ' is forced but unsupported for DSA');
+        }
+        if (self::$forcedEngine == 'OpenSSL' && !defined('OPENSSL_KEYTYPE_DSA')) {
+            throw new BadConfigurationException("Engine OpenSSL is forced but unsupported for DSA");
+        }
         $class = new ReflectionClass(static::class);
         if ($class->isFinal()) {
             throw new RuntimeException('createKey() should not be called from final classes (' . static::class . ')');
-        }
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
         }
         if (count($args) == 2 && is_int($args[0]) && is_int($args[1])) {
             $params = self::createParameters($args[0], $args[1]);
@@ -81,6 +84,20 @@ abstract class DSA extends AsymmetricKey
             $params = self::createParameters();
         } else {
             throw new InsufficientSetupException('Valid parameters are either two integers (L and N), a single DSA object or no parameters at all.');
+        }
+        if (self::$forcedEngine !== 'PHP' && defined('OPENSSL_KEYTYPE_DSA')) {
+            $config = [];
+            if (self::$configFile) {
+                $config['config'] = self::$configFile;
+            }
+            $dsa = openssl_pkey_new($config + ['private_key_type' => \OPENSSL_KEYTYPE_DSA, 'p' => $params->p, 'q' => $params->q, 'g' => $params->g]);
+            if ($dsa && openssl_pkey_export($dsa, $privatekeystr, null, $config)) {
+                while (openssl_error_string() !== \false) {
+                }
+                return DSA::load($privatekeystr)->withHash($params->hash->getHash())->withSignatureFormat($params->shortFormat);
+            } elseif (isset(self::$forcedEngine)) {
+                throw new BadConfigurationException('Engine OpenSSL is forced but unsupported for DSA');
+            }
         }
         $private = new PrivateKey();
         $private->p = $params->p;
@@ -95,8 +112,18 @@ abstract class DSA extends AsymmetricKey
      */
     protected static function onLoad($components)
     {
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
+        $one = new BigInteger(1);
+        $p = $components['p'];
+        $q = $components['q'];
+        $g = $components['g'];
+        if ($p->compare($one) <= 0 || $q->compare($one) <= 0 || $g->compare($one) <= 0 || $g->compare($p) >= 0) {
+            throw new UnexpectedValueException('DSA parameters are out of range');
+        }
+        if (isset($components['x']) && ($components['x']->compare(new BigInteger()) <= 0 || $components['x']->compare($q) >= 0)) {
+            throw new UnexpectedValueException('The DSA private key is out of range');
+        }
+        if (isset($components['y']) && ($components['y']->compare($one) <= 0 || $components['y']->compare($p) >= 0)) {
+            throw new UnexpectedValueException('The DSA public key is out of range');
         }
         if (!isset($components['x']) && !isset($components['y'])) {
             $new = new Parameters();
@@ -106,9 +133,9 @@ abstract class DSA extends AsymmetricKey
         } else {
             $new = new PublicKey();
         }
-        $new->p = $components['p'];
-        $new->q = $components['q'];
-        $new->g = $components['g'];
+        $new->p = $p;
+        $new->q = $q;
+        $new->g = $g;
         if (isset($components['y'])) {
             $new->y = $components['y'];
         }
@@ -123,13 +150,6 @@ abstract class DSA extends AsymmetricKey
     public function getLength()
     {
         return ['L' => $this->p->getLength(), 'N' => $this->q->getLength()];
-    }
-    public function getEngine()
-    {
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
-        }
-        return self::$engines['OpenSSL'] && in_array($this->hash->getHash(), openssl_get_md_methods()) ? 'OpenSSL' : 'PHP';
     }
     public function getParameters()
     {

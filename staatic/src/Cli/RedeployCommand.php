@@ -119,6 +119,13 @@ class RedeployCommand
                 $publicationId
             ));
         }
+        if (!$publication->hasCompleteBuild()) {
+            WP_CLI::error(sprintf(
+                /* translators: 1: Publication identifier. */
+                __('Source publication "%1$s" stopped before its results were merged with those of the active publication, so it cannot be deployed again. Publish the site again instead.', 'staatic'),
+                $publicationId
+            ));
+        }
         $redeploy = PublicationRedeploy::claim($this->publicationManager, $publication);
         if ($redeploy === null) {
             throw new RuntimeException(__('Unable to claim publication; another publication is pending', 'staatic'));

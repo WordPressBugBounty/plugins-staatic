@@ -41,7 +41,7 @@ class ServicesConfigurator extends AbstractConfigurator
      * @var int
      */
     private $anonymousCount;
-    public function __construct(ContainerBuilder $container, PhpFileLoader $loader, array &$instanceof, string $path = null, int &$anonymousCount = 0)
+    public function __construct(ContainerBuilder $container, PhpFileLoader $loader, array &$instanceof, ?string $path = null, int &$anonymousCount = 0)
     {
         $this->defaults = new Definition();
         $this->container = $container;
@@ -150,7 +150,7 @@ class ServicesConfigurator extends AbstractConfigurator
         $alias->definition = $this->set($id)->parent('')->args($services)->tag('container.stack')->definition;
         return $alias;
     }
-    final public function __invoke(string $id, string $class = null): ServiceConfigurator
+    final public function __invoke(string $id, ?string $class = null): ServiceConfigurator
     {
         return $this->set($id, $class);
     }

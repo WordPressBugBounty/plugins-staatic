@@ -27,7 +27,7 @@ class AdditionalUrls
 
                 continue;
             }
-            [$url, $flags] = array_pad(str_getcsv($line, ' '), 2, null);
+            [$url, $flags] = array_pad(str_getcsv($line, ' ', '"', '\\'), 2, null);
             if (!$url) {
                 continue;
             }

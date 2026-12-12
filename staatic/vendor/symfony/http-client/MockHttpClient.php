@@ -27,7 +27,7 @@ class MockHttpClient implements HttpClientInterface, ResetInterface
      */
     private $defaultOptions = [];
     /**
-     * @param callable|iterable|ResponseInterface $responseFactory
+     * @param callable|iterable|ResponseInterface|null $responseFactory
      */
     public function __construct($responseFactory = null, ?string $baseUri = 'https://example.com')
     {

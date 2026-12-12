@@ -15,8 +15,13 @@ class EachPromise implements PromisorInterface
     private $onRejected;
     private $aggregate;
     private $mutex;
+    private $stepWhileLocked = \false;
     public function __construct($iterable, array $config = [])
     {
+        if (!is_iterable($iterable)) {
+            \trigger_deprecation('guzzlehttp/promises', '2.5', 'Passing a non-iterable to %s::%s() is deprecated; guzzlehttp/promises 3.0 will require an iterable.', __CLASS__, __FUNCTION__);
+            $iterable = [$iterable];
+        }
         $this->iterable = Create::iterFor($iterable);
         if (isset($config['concurrency'])) {
             $this->concurrency = $config['concurrency'];
@@ -37,6 +42,18 @@ class EachPromise implements PromisorInterface
             $this->createPromise();
             $this->iterable->rewind();
             $this->refillPending();
+            if (!$this->pending) {
+                Utils::queue()->add(function (): void {
+                    if (!$this->aggregate || State::isSettled($this->aggregate)) {
+                        return;
+                    }
+                    try {
+                        $this->checkIfFinished();
+                    } catch (Throwable $e) {
+                        $this->aggregate->reject($e);
+                    }
+                });
+            }
         } catch (Throwable $e) {
             $this->aggregate->reject($e);
         }
@@ -46,14 +63,20 @@ class EachPromise implements PromisorInterface
     {
         $this->mutex = \false;
         $this->aggregate = new Promise(function (): void {
-            if ($this->checkIfFinished()) {
-                return;
-            }
-            reset($this->pending);
-            while ($promise = current($this->pending)) {
-                next($this->pending);
-                $promise->wait();
-                if (Is::settled($this->aggregate)) {
+            while (\true) {
+                if ($this->checkIfFinished()) {
+                    return;
+                }
+                reset($this->pending);
+                while ($promise = current($this->pending)) {
+                    next($this->pending);
+                    $promise->wait();
+                    if (State::isSettled($this->aggregate)) {
+                        return;
+                    }
+                }
+                $this->refillPending();
+                if (State::isSettled($this->aggregate) || !$this->pending) {
                     return;
                 }
             }
@@ -73,6 +96,9 @@ class EachPromise implements PromisorInterface
             return;
         }
         $concurrency = is_callable($this->concurrency) ? ($this->concurrency)(count($this->pending)) : $this->concurrency;
+        if (State::isSettled($this->aggregate)) {
+            return;
+        }
         $concurrency = max($concurrency - count($this->pending), 0);
         if (!$concurrency) {
             return;
@@ -105,22 +131,29 @@ class EachPromise implements PromisorInterface
     private function advanceIterator(): bool
     {
         if ($this->mutex) {
+            $this->stepWhileLocked = \true;
             return \false;
         }
         $this->mutex = \true;
         try {
             $this->iterable->next();
             $this->mutex = \false;
-            return \true;
         } catch (Throwable $e) {
             $this->aggregate->reject($e);
             $this->mutex = \false;
             return \false;
         }
+        if ($this->stepWhileLocked) {
+            $this->stepWhileLocked = \false;
+            if (!State::isSettled($this->aggregate)) {
+                $this->checkIfFinished();
+            }
+        }
+        return \true;
     }
     private function step(int $idx): void
     {
-        if (Is::settled($this->aggregate)) {
+        if (State::isSettled($this->aggregate)) {
             return;
         }
         unset($this->pending[$idx]);

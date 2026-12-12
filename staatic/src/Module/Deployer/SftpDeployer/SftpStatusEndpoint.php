@@ -15,7 +15,7 @@ use WP_REST_Request;
 
 final class SftpStatusEndpoint implements ModuleInterface
 {
-    public const NAMESPACE = 'staatic-sftp/v1';
+    public const REST_NAMESPACE = 'staatic-sftp/v1';
 
     public const ENDPOINT = '/sftp-status';
 
@@ -26,7 +26,7 @@ final class SftpStatusEndpoint implements ModuleInterface
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, self::ENDPOINT, [[
+        register_rest_route(self::REST_NAMESPACE, self::ENDPOINT, [[
             'methods' => 'POST',
             'callback' => [$this, 'render'],
             'permission_callback' => [$this, 'permissionCallback'],

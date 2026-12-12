@@ -56,8 +56,9 @@ class Salsa20 extends StreamCipher
             throw new InsufficientSetupException('No key has been defined');
         }
         $c = clone $this;
-        $c->setCounter(0);
         $c->usePoly1305 = \false;
+        $c->changed = \true;
+        $c->setCounter(0);
         $block = $c->encrypt(str_repeat("\x00", 256));
         $this->setPoly1305Key(substr($block, 0, 32));
         if ($this->counter == 0) {
@@ -197,7 +198,7 @@ class Salsa20 extends StreamCipher
             $r1 &= 0xffffffff;
             $r2 = ($x & 0xffffffff) >> 32 - $n;
         } else {
-            $x = (int) $x;
+            $x = self::safe_intval($x);
             $r1 = $x << $n;
             $r2 = $x >> 32 - $n;
             $r2 &= (1 << $n) - 1;
@@ -229,7 +230,7 @@ class Salsa20 extends StreamCipher
             static::doubleRound($z[1], $z[2], $z[3], $z[4], $z[5], $z[6], $z[7], $z[8], $z[9], $z[10], $z[11], $z[12], $z[13], $z[14], $z[15], $z[16]);
         }
         for ($i = 1; $i <= 16; $i++) {
-            $x[$i] += $z[$i];
+            $x[$i] = self::safe_intval($x[$i] + $z[$i]);
         }
         return pack('V*', ...$x);
     }

@@ -26,7 +26,7 @@ final class CurlResponse implements ResponseInterface, StreamableInterface
     /**
      * @param CurlHandle|string $ch
      */
-    public function __construct(CurlClientState $multi, $ch, array $options = null, LoggerInterface $logger = null, string $method = 'GET', callable $resolveRedirect = null, int $curlVersion = null, string $originalUrl = null)
+    public function __construct(CurlClientState $multi, $ch, ?array $options = null, ?LoggerInterface $logger = null, string $method = 'GET', ?callable $resolveRedirect = null, ?int $curlVersion = null, ?string $originalUrl = null)
     {
         $this->multi = $multi;
         if (is_resource($ch) || $ch instanceof CurlHandle) {

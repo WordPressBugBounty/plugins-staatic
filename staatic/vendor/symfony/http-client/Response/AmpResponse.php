@@ -147,7 +147,7 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
             }
         }
     }
-    private static function schedule(self $response, array &$runningResponses): void
+    private static function schedule($response, &$runningResponses): void
     {
         if (isset($runningResponses[0])) {
             $runningResponses[0][1][$response->id] = $response;
@@ -159,7 +159,7 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
             $response->multi->handlesActivity[$response->id][] = null !== $response->info['error'] ? new TransportException($response->info['error']) : null;
         }
     }
-    private static function perform(ClientState $multi, array &$responses = null): void
+    private static function perform($multi, &$responses = null): void
     {
         if ($responses) {
             foreach ($responses as $response) {
@@ -175,7 +175,7 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
             }
         }
     }
-    private static function select(ClientState $multi, float $timeout): int
+    private static function select($multi, $timeout): int
     {
         $timeout += microtime(\true);
         self::$delay = Loop::defer(static function () use ($timeout) {

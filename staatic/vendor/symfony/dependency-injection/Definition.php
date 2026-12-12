@@ -98,7 +98,7 @@ class Definition
      * @var int|null
      */
     public $decorationOnInvalid;
-    public function __construct(string $class = null, array $arguments = [])
+    public function __construct(?string $class = null, array $arguments = [])
     {
         if (null !== $class) {
             $this->setClass($class);

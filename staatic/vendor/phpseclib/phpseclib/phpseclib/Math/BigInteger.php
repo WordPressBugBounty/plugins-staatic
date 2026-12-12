@@ -53,6 +53,10 @@ class BigInteger implements JsonSerializable
     {
         if (!isset(self::$mainEngine)) {
             $engines = [['GMP', ['DefaultEngine']], ['PHP64', ['OpenSSL']], ['BCMath', ['OpenSSL']], ['PHP32', ['OpenSSL']], ['PHP64', ['DefaultEngine']], ['PHP32', ['DefaultEngine']]];
+            if (version_compare(\PHP_VERSION, '8.4.0') >= 0) {
+                $engines[1][0] = 'BCMath';
+                $engines[2][0] = 'PHP64';
+            }
             foreach ($engines as $engine) {
                 try {
                     self::setEngine($engine[0], $engine[1]);
@@ -140,7 +144,10 @@ class BigInteger implements JsonSerializable
      */
     public function extendedGCD($n)
     {
-        extract($this->value->extendedGCD($n->value));
+        $extended = $this->value->extendedGCD($n->value);
+        $gcd = $extended['gcd'];
+        $x = $extended['x'];
+        $y = $extended['y'];
         return ['gcd' => new static($gcd), 'x' => new static($x), 'y' => new static($y)];
     }
     /**
@@ -177,6 +184,22 @@ class BigInteger implements JsonSerializable
         $this->value = $temp->value;
         if ($this->precision > 0) {
             $this->setPrecision($this->precision);
+        }
+    }
+    public function __serialize()
+    {
+        $result = ['hex' => $this->toHex(\true)];
+        if ($this->getPrecision() > 0) {
+            $result['precision'] = $this->getPrecision();
+        }
+        return $result;
+    }
+    public function __unserialize(array $data)
+    {
+        $temp = new static($data['hex'], -16);
+        $this->value = $temp->value;
+        if (isset($data['precision']) && $data['precision'] > 0) {
+            $this->setPrecision($data['precision']);
         }
     }
     #[ReturnTypeWillChange]
@@ -263,7 +286,9 @@ class BigInteger implements JsonSerializable
     {
         self::initialize_static_variables();
         $class = self::$mainEngine;
-        extract($class::minMaxBits($bits));
+        $minMax = $class::minMaxBits($bits);
+        $min = $minMax['min'];
+        $max = $minMax['max'];
         return ['min' => new static($min), 'max' => new static($max)];
     }
     public function getLength()

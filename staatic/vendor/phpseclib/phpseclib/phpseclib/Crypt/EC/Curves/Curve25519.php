@@ -7,6 +7,7 @@ use Staatic\Vendor\phpseclib3\Crypt\EC\BaseCurves\Montgomery;
 use Staatic\Vendor\phpseclib3\Math\BigInteger;
 class Curve25519 extends Montgomery
 {
+    const SIZE = 32;
     public function __construct()
     {
         $this->setModulo(new BigInteger('7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFED', 16));
@@ -21,6 +22,7 @@ class Curve25519 extends Montgomery
     public function multiplyPoint($p, $d)
     {
         $d = $d->toBytes();
+        $d = str_pad($d, 32, "\x00", \STR_PAD_LEFT);
         $d &= "\xf8" . str_repeat("\xff", 30) . "";
         $d = strrev($d);
         $d |= "@";

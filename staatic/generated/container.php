@@ -46,6 +46,7 @@ use Staatic\WordPress\Logging\DatabaseLogger;
 use Staatic\Framework\Logger\ConsoleLogger;
 use Staatic\WordPress\Publication\PublicationManager;
 use Staatic\WordPress\Publication\BackgroundPublisher;
+use Staatic\WordPress\Publication\RunnerLock;
 use Staatic\WordPress\Factory\DeploymentFactory;
 use Staatic\WordPress\Setting\Build\DestinationUrlSetting;
 use Staatic\WordPress\Setting\Build\PreviewUrlSetting;
@@ -565,6 +566,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Bridge\FilterableUrlTransformer' => \true,
             'Staatic\WordPress\Bridge\HtmlUrlExtractorMapping' => \true,
             'Staatic\WordPress\Bridge\HttpsToHttpMiddleware' => \true,
+            'Staatic\WordPress\Bridge\IdnHostMiddleware' => \true,
             'Staatic\WordPress\Bridge\KnownUrlsContainer' => \true,
             'Staatic\WordPress\Bridge\MaintenanceAwareRetryDecider' => \true,
             'Staatic\WordPress\Bridge\ResultRepository' => \true,
@@ -744,6 +746,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Publication\PublicationRepository' => \true,
             'Staatic\WordPress\Publication\PublicationTaskProvider' => \true,
             'Staatic\WordPress\Publication\PublicationTickObserver' => \true,
+            'Staatic\WordPress\Publication\RunnerLock' => \true,
             'Staatic\WordPress\Publication\Task\ConditionallyRestartableTaskInterface' => \true,
             'Staatic\WordPress\Publication\Task\CrawlTask' => \true,
             'Staatic\WordPress\Publication\Task\DeployTask' => \true,
@@ -874,7 +877,7 @@ class CachedContainer extends Container
             yield 4 => $this->privates['Staatic\WordPress\Module\RegisterSchedules'] = $this->privates['Staatic\WordPress\Module\RegisterSchedules'] ?? new RegisterSchedules();
             yield 5 => $this->privates['Staatic\WordPress\Module\RegisterSettings'] ?? $this->getRegisterSettingsService();
             yield 6 => $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] = $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] ?? new RegisterAssets(
-                '1.15.2'
+                '1.16.0'
             );
             yield 7 => $this->privates['Staatic\WordPress\Module\Admin\RegisterNavigation'] ?? $this->getRegisterNavigationService();
             yield 8 => $this->privates['Staatic\WordPress\Module\Admin\ExtendSiteHealth'] ?? $this->getExtendSiteHealthService();
@@ -1084,16 +1087,20 @@ class CachedContainer extends Container
      */
     protected function getStaatic_PublicationManagerService()
     {
-        $a = $this->services['staatic.publication_repository'] ?? $this->getStaatic_PublicationRepositoryService();
+        $a = $this->privates['wpdb'] ?? $this->getWpdbService();
+        $b = $this->services['staatic.publication_repository'] ?? $this->getStaatic_PublicationRepositoryService();
 
         return $this->services['staatic.publication_manager'] = new PublicationManager(
-            $this->privates['wpdb'] ?? $this->getWpdbService(),
-            $this->services['staatic.build_repository'] ?? $this->getStaatic_BuildRepositoryService(),
             $a,
+            $this->services['staatic.build_repository'] ?? $this->getStaatic_BuildRepositoryService(),
+            $b,
             new BackgroundPublisher(
             $this->services['staatic.logger'] ?? $this->getStaatic_LoggerService(),
-            $a,
-            $this->services['staatic.publication_task_provider'] ?? $this->getStaatic_PublicationTaskProviderService()
+            $b,
+            $this->services['staatic.publication_task_provider'] ?? $this->getStaatic_PublicationTaskProviderService(),
+            new RunnerLock(
+            $a
+        )
         ),
             new DeploymentFactory(
             $this->services['staatic.deployment_repository'] ?? $this->getStaatic_DeploymentRepositoryService()
@@ -1864,7 +1871,7 @@ class CachedContainer extends Container
     {
         return $this->privates['Staatic\WordPress\Migrations\MigrationCoordinatorFactory'] = new MigrationCoordinatorFactory(
             $this->privates['wpdb'] ?? $this->getWpdbService(),
-            '1.15.2'
+            '1.16.0'
         );
     }
 
@@ -3556,7 +3563,7 @@ class CachedContainer extends Container
     protected function getDefaultParameters(): array
     {
         return [
-            'staatic.version' => '1.15.2'
+            'staatic.version' => '1.16.0'
         ];
     }
 }

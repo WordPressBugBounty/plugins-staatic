@@ -111,7 +111,7 @@ final class PublishPage implements ModuleInterface
             if (!$publication = $this->publicationRepository->find($publicationId)) {
                 wp_die(__('Invalid source publication.', 'staatic'));
             }
-            if (!$publication->build()->isFinishedCrawling()) {
+            if (!$publication->hasCompleteBuild()) {
                 wp_die(__('Invalid source publication.', 'staatic'));
             }
 

@@ -28,6 +28,13 @@ final class UriResolver
         }
         return $newPath;
     }
+    public static function guardedPath(UriInterface $uri, string $path): string
+    {
+        if ($uri->getScheme() !== '' || $uri->getAuthority() !== '' || strpos(explode('/', $path, 2)[0], ':') === \false) {
+            return $path;
+        }
+        return './' . $path;
+    }
     public static function resolve(UriInterface $base, UriInterface $rel): UriInterface
     {
         if ((string) $rel === '') {
@@ -37,32 +44,31 @@ final class UriResolver
             return $rel->withPath(self::removeDotSegments($rel->getPath()));
         }
         if ($rel->getAuthority() != '') {
-            $targetAuthority = $rel->getAuthority();
-            $targetPath = self::removeDotSegments($rel->getPath());
-            $targetQuery = $rel->getQuery();
-        } else {
-            $targetAuthority = $base->getAuthority();
-            if ($rel->getPath() === '') {
-                $targetPath = $base->getPath();
-                $targetQuery = $rel->getQuery() != '' ? $rel->getQuery() : $base->getQuery();
-            } else {
-                if ($rel->getPath()[0] === '/') {
-                    $targetPath = $rel->getPath();
-                } else if ($targetAuthority != '' && $base->getPath() === '') {
-                    $targetPath = '/' . $rel->getPath();
-                } else {
-                    $lastSlashPos = strrpos($base->getPath(), '/');
-                    if ($lastSlashPos === \false) {
-                        $targetPath = $rel->getPath();
-                    } else {
-                        $targetPath = substr($base->getPath(), 0, $lastSlashPos + 1) . $rel->getPath();
-                    }
-                }
-                $targetPath = self::removeDotSegments($targetPath);
-                $targetQuery = $rel->getQuery();
-            }
+            return $rel->withScheme($base->getScheme())->withPath(self::removeDotSegments($rel->getPath()));
         }
-        return new Uri(Uri::composeComponents($base->getScheme(), $targetAuthority, $targetPath, $targetQuery, $rel->getFragment()));
+        if ($rel->getPath() === '') {
+            $targetPath = $base->getPath();
+            $targetQuery = $rel->getQuery() != '' ? $rel->getQuery() : $base->getQuery();
+        } else {
+            if ($rel->getPath()[0] === '/') {
+                $targetPath = $rel->getPath();
+            } else if ($base->getAuthority() != '' && $base->getPath() === '') {
+                $targetPath = '/' . $rel->getPath();
+            } else {
+                $lastSlashPos = strrpos($base->getPath(), '/');
+                if ($lastSlashPos === \false) {
+                    $targetPath = $rel->getPath();
+                } else {
+                    $targetPath = substr($base->getPath(), 0, $lastSlashPos + 1) . $rel->getPath();
+                }
+            }
+            $targetPath = self::removeDotSegments($targetPath);
+            $targetQuery = $rel->getQuery();
+        }
+        if ($targetPath !== $base->getPath()) {
+            $targetPath = self::guardedPath($base, $targetPath);
+        }
+        return $base->withPath($targetPath)->withQuery($targetQuery)->withFragment($rel->getFragment());
     }
     public static function relativize(UriInterface $base, UriInterface $target): UriInterface
     {

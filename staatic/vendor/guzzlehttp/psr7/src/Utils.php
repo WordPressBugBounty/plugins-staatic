@@ -3,24 +3,46 @@
 declare (strict_types=1);
 namespace Staatic\Vendor\GuzzleHttp\Psr7;
 
-use Iterator;
 use InvalidArgumentException;
+use Iterator;
 use RuntimeException;
 use Throwable;
 use Staatic\Vendor\Psr\Http\Message\RequestInterface;
-use Staatic\Vendor\Psr\Http\Message\ServerRequestInterface;
 use Staatic\Vendor\Psr\Http\Message\StreamInterface;
 use Staatic\Vendor\Psr\Http\Message\UriInterface;
 final class Utils
 {
+    public static function asciiToLower(string $string): string
+    {
+        return strtr($string, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+    }
+    public static function asciiToUpper(string $string): string
+    {
+        return strtr($string, 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    }
+    public static function asciiUcFirst(string $string): string
+    {
+        if ($string === '') {
+            return '';
+        }
+        return self::asciiToUpper($string[0]) . substr($string, 1);
+    }
+    public static function caselessContains(string $haystack, string $needle): bool
+    {
+        return strpos(self::asciiToLower($haystack), self::asciiToLower($needle)) !== false;
+    }
+    public static function caselessEquals(string $left, string $right): bool
+    {
+        return self::asciiToLower($left) === self::asciiToLower($right);
+    }
     public static function caselessRemove(array $keys, array $data): array
     {
         $result = [];
         foreach ($keys as &$key) {
-            $key = strtolower((string) $key);
+            $key = self::asciiToLower((string) $key);
         }
         foreach ($data as $k => $v) {
-            if (!in_array(strtolower((string) $k), $keys)) {
+            if (!in_array(self::asciiToLower((string) $k), $keys, \true)) {
                 $result[$k] = $v;
             }
         }
@@ -31,7 +53,11 @@ final class Utils
         $bufferSize = 8192;
         if ($maxLen === -1) {
             while (!$source->eof()) {
-                if (!$dest->write($source->read($bufferSize))) {
+                $buf = $source->read($bufferSize);
+                if ($buf === '') {
+                    break;
+                }
+                if (!self::writeAll($dest, $buf)) {
                     break;
                 }
             }
@@ -44,9 +70,24 @@ final class Utils
                     break;
                 }
                 $remaining -= $len;
-                $dest->write($buf);
+                if (!self::writeAll($dest, $buf)) {
+                    break;
+                }
             }
         }
+    }
+    private static function writeAll(StreamInterface $dest, string $buf): bool
+    {
+        $written = 0;
+        $len = strlen($buf);
+        while ($written < $len) {
+            $result = $dest->write(substr($buf, $written));
+            if ($result <= 0) {
+                return \false;
+            }
+            $written += $result;
+        }
+        return \true;
     }
     public static function copyToString(StreamInterface $stream, int $maxLen = -1): string
     {
@@ -91,11 +132,20 @@ final class Utils
         if (!$changes) {
             return $request;
         }
+        self::warnOnInvalidModifyRequestChanges($changes);
         $headers = $request->getHeaders();
         if (!isset($changes['uri'])) {
             $uri = $request->getUri();
         } else {
-            if ($host = $changes['uri']->getHost()) {
+            $host = $changes['uri']->getHost();
+            if ($host !== '') {
+                if (isset($changes['set_headers']) && is_array($changes['set_headers'])) {
+                    foreach (array_keys($changes['set_headers']) as $header) {
+                        if (self::asciiToLower((string) $header) === 'host') {
+                            throw new InvalidArgumentException('Cannot modify request with both a URI containing a host and an explicit Host header.');
+                        }
+                    }
+                }
                 $changes['set_headers']['Host'] = $host;
                 if ($port = $changes['uri']->getPort()) {
                     $standardPorts = ['http' => 80, 'https' => 443];
@@ -117,14 +167,105 @@ final class Utils
         if (isset($changes['query'])) {
             $uri = $uri->withQuery($changes['query']);
         }
-        if ($request instanceof ServerRequestInterface) {
-            $new = (new ServerRequest($changes['method'] ?? $request->getMethod(), $uri, $headers, $changes['body'] ?? $request->getBody(), $changes['version'] ?? $request->getProtocolVersion(), $request->getServerParams()))->withParsedBody($request->getParsedBody())->withQueryParams($request->getQueryParams())->withCookieParams($request->getCookieParams())->withUploadedFiles($request->getUploadedFiles());
-            foreach ($request->getAttributes() as $key => $value) {
-                $new = $new->withAttribute($key, $value);
+        $hasHost = \false;
+        foreach (array_keys($headers) as $header) {
+            if (self::asciiToLower((string) $header) === 'host') {
+                $hasHost = \true;
+                break;
             }
-            return $new;
         }
-        return new Request($changes['method'] ?? $request->getMethod(), $uri, $headers, $changes['body'] ?? $request->getBody(), $changes['version'] ?? $request->getProtocolVersion());
+        if (!$hasHost && $uri->getHost() !== '') {
+            $host = $uri->getHost();
+            if (($port = $uri->getPort()) !== null) {
+                $host .= ':' . $port;
+            }
+            $headers = ['Host' => [$host]] + $headers;
+        }
+        $new = $request;
+        if (isset($changes['method'])) {
+            $new = $new->withMethod($changes['method']);
+        }
+        if (isset($changes['uri']) || isset($changes['query'])) {
+            $new = $new->withUri($uri, \true);
+        }
+        if ($headers !== $new->getHeaders()) {
+            foreach (array_keys($new->getHeaders()) as $header) {
+                $new = $new->withoutHeader((string) $header);
+            }
+            $addedHeaders = [];
+            foreach ($headers as $header => $value) {
+                $header = (string) $header;
+                $normalized = self::asciiToLower($header);
+                if (isset($addedHeaders[$normalized])) {
+                    $new = $new->withAddedHeader($addedHeaders[$normalized], $value);
+                } else {
+                    $new = $new->withHeader($header, $value);
+                    $addedHeaders[$normalized] = $header;
+                }
+            }
+        }
+        if (isset($changes['body'])) {
+            $new = $new->withBody(self::streamFor($changes['body']));
+        }
+        if (isset($changes['version'])) {
+            $new = $new->withProtocolVersion($changes['version']);
+        }
+        return $new;
+    }
+    private static function warnOnInvalidModifyRequestChanges(array $changes): void
+    {
+        foreach (['method', 'query', 'version'] as $key) {
+            if (\array_key_exists($key, $changes) && !\is_string($changes[$key])) {
+                self::warnOnInvalidModifyRequestChange($key, 'string', $changes[$key]);
+            }
+        }
+        if (\array_key_exists('uri', $changes) && !$changes['uri'] instanceof UriInterface) {
+            self::warnOnInvalidModifyRequestChange('uri', 'UriInterface', $changes['uri']);
+        }
+        if (\array_key_exists('body', $changes) && $changes['body'] === null) {
+            self::warnOnInvalidModifyRequestChange('body', 'resource|string|int|float|bool|StreamInterface|callable|\Iterator|\Stringable', $changes['body']);
+        }
+        if (\array_key_exists('set_headers', $changes)) {
+            if (!\is_array($changes['set_headers'])) {
+                self::warnOnInvalidModifyRequestChange('set_headers', 'array<array-key, string|non-empty-array<array-key, string>>', $changes['set_headers']);
+            } else {
+                foreach ($changes['set_headers'] as $header => $value) {
+                    $headerPath = \sprintf('set_headers.%s', (string) $header);
+                    if (\is_array($value)) {
+                        if ($value === []) {
+                            self::warnOnInvalidModifyRequestChange($headerPath, 'string|non-empty-array<array-key, string>', $value);
+                            break;
+                        }
+                        foreach ($value as $index => $item) {
+                            if (!\is_string($item)) {
+                                self::warnOnInvalidModifyRequestChange(\sprintf('%s.%s', $headerPath, (string) $index), 'string', $item);
+                                break 2;
+                            }
+                        }
+                    } elseif (!\is_string($value)) {
+                        self::warnOnInvalidModifyRequestChange($headerPath, 'string|non-empty-array<array-key, string>', $value);
+                        break;
+                    }
+                }
+            }
+        }
+        if (!\array_key_exists('remove_headers', $changes)) {
+            return;
+        }
+        if (!\is_array($changes['remove_headers'])) {
+            self::warnOnInvalidModifyRequestChange('remove_headers', 'array<array-key, string|int>', $changes['remove_headers']);
+            return;
+        }
+        foreach ($changes['remove_headers'] as $index => $header) {
+            if (!\is_string($header) && !\is_int($header)) {
+                self::warnOnInvalidModifyRequestChange(\sprintf('remove_headers.%s', (string) $index), 'string|int', $header);
+                return;
+            }
+        }
+    }
+    private static function warnOnInvalidModifyRequestChange(string $key, string $expected, $value): void
+    {
+        \trigger_deprecation('guzzlehttp/psr7', '2.11', 'Passing %s to Utils::modifyRequest() change "%s" is deprecated; guzzlehttp/psr7 3.0 requires %s.', \get_debug_type($value), $key, $expected);
     }
     public static function readLine(StreamInterface $stream, ?int $maxLength = null): string
     {
@@ -152,6 +293,12 @@ final class Utils
     public static function streamFor($resource = '', array $options = []): StreamInterface
     {
         if (is_scalar($resource)) {
+            if (!is_string($resource)) {
+                \trigger_deprecation('guzzlehttp/psr7', '2.12', 'Passing %s to Utils::streamFor() is deprecated; cast it to a string. guzzlehttp/psr7 3.0 will only accept string, resource, StreamInterface, Stringable, Iterator, callable, or null.', \gettype($resource));
+                if (is_float($resource) && !is_finite($resource)) {
+                    $resource = is_nan($resource) ? 'NAN' : ($resource > 0 ? 'INF' : '-INF');
+                }
+            }
             $stream = self::tryFopen('php://temp', 'r+');
             if ($resource !== '') {
                 fwrite($stream, (string) $resource);

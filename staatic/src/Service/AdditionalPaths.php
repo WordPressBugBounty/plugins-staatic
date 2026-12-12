@@ -29,7 +29,7 @@ class AdditionalPaths
 
                 continue;
             }
-            [$path, $uriBasePath, $flags] = array_pad(str_getcsv($line, ' '), 3, null);
+            [$path, $uriBasePath, $flags] = array_pad(str_getcsv($line, ' ', '"', '\\'), 3, null);
             if (!$path) {
                 continue;
             }

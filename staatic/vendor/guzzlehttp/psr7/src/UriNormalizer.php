@@ -3,6 +3,7 @@
 declare (strict_types=1);
 namespace Staatic\Vendor\GuzzleHttp\Psr7;
 
+use RuntimeException;
 use Staatic\Vendor\Psr\Http\Message\UriInterface;
 final class UriNormalizer
 {
@@ -36,7 +37,11 @@ final class UriNormalizer
             $uri = $uri->withPath(UriResolver::removeDotSegments($uri->getPath()));
         }
         if ($flags & self::REMOVE_DUPLICATE_SLASHES) {
-            $uri = $uri->withPath(preg_replace('#//++#', '/', $uri->getPath()));
+            $path = preg_replace('#//++#', '/', $uri->getPath());
+            if ($path === null) {
+                throw new RuntimeException('Unable to remove duplicate slashes from URI path: ' . preg_last_error_msg());
+            }
+            $uri = self::withGuardedPath($uri, $path);
         }
         if ($flags & self::SORT_QUERY_PARAMETERS && $uri->getQuery() !== '') {
             $queryKeyValues = explode('&', $uri->getQuery());
@@ -53,9 +58,9 @@ final class UriNormalizer
     {
         $regex = '/(?:%[A-Fa-f0-9]{2})++/';
         $callback = function (array $match): string {
-            return strtoupper($match[0]);
+            return Utils::asciiToUpper($match[0]);
         };
-        return $uri->withPath(preg_replace_callback($regex, $callback, $uri->getPath()))->withQuery(preg_replace_callback($regex, $callback, $uri->getQuery()));
+        return self::withGuardedPath($uri, self::normalizePercentEncodingInComponent($uri->getPath(), $regex, $callback))->withQuery(self::normalizePercentEncodingInComponent($uri->getQuery(), $regex, $callback))->withFragment(self::normalizePercentEncodingInComponent($uri->getFragment(), $regex, $callback));
     }
     private static function decodeUnreservedCharacters(UriInterface $uri): UriInterface
     {
@@ -63,7 +68,22 @@ final class UriNormalizer
         $callback = function (array $match): string {
             return rawurldecode($match[0]);
         };
-        return $uri->withPath(preg_replace_callback($regex, $callback, $uri->getPath()))->withQuery(preg_replace_callback($regex, $callback, $uri->getQuery()));
+        return self::withGuardedPath($uri, self::normalizePercentEncodingInComponent($uri->getPath(), $regex, $callback))->withQuery(self::normalizePercentEncodingInComponent($uri->getQuery(), $regex, $callback))->withFragment(self::normalizePercentEncodingInComponent($uri->getFragment(), $regex, $callback));
+    }
+    private static function withGuardedPath(UriInterface $uri, string $path): UriInterface
+    {
+        if ($path === $uri->getPath()) {
+            return $uri;
+        }
+        return $uri->withPath(UriResolver::guardedPath($uri, $path));
+    }
+    private static function normalizePercentEncodingInComponent(string $component, string $regex, callable $callback): string
+    {
+        $normalized = preg_replace_callback($regex, $callback, $component);
+        if ($normalized === null) {
+            throw new RuntimeException('Unable to normalize URI component percent-encoding: ' . preg_last_error_msg());
+        }
+        return $normalized;
     }
     private function __construct()
     {

@@ -4,6 +4,7 @@ namespace Staatic\Framework\DeployStrategy;
 
 use Staatic\Vendor\AsyncAws\Core\Result as AwsResult;
 use Staatic\Vendor\AsyncAws\CloudFront\CloudFrontClient;
+use Staatic\Vendor\AsyncAws\Core\Exception\Exception as AwsException;
 use Staatic\Vendor\AsyncAws\Core\Exception\Http\HttpException;
 use Staatic\Vendor\AsyncAws\S3\Result\PutObjectOutput;
 use Staatic\Vendor\AsyncAws\S3\S3Client;
@@ -26,6 +27,7 @@ use Staatic\Framework\Util\StreamConverter;
 final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInterface
 {
     use LoggerAwareTrait;
+    private const EMPTY_MD5 = 'd41d8cd98f00b204e9800998ecf8427e';
     /**
      * @var ResultRepositoryInterface
      */
@@ -195,6 +197,7 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
         $this->loggerContext = ['deploymentId' => $deployment->id()];
         $localFileHashes = [];
         $localFileResultIds = [];
+        $localRedirectLocations = [];
         $results = $this->resultRepository->findByBuildIdPendingDeployment($deployment->buildId(), $deployment->id());
         foreach ($results as $result) {
             try {
@@ -205,6 +208,11 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
             }
             $localFileHashes[$key] = $result->md5();
             $localFileResultIds[$key] = $result->id();
+            if ($result->redirectUrl() !== null || $result->md5() === self::EMPTY_MD5) {
+                $localRedirectLocations[$key] = $this->redirectLocation($result);
+            } else {
+                unset($localRedirectLocations[$key]);
+            }
         }
         $objects = $this->s3Client->listObjectsV2(['Bucket' => $this->bucket, 'Prefix' => $this->prefix]);
         $remoteFileHashes = [];
@@ -215,11 +223,13 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
             unset($remoteFileHashes[$this->prefix]);
         }
         $diff = $this->diffDeploymentFiles($localFileHashes, $remoteFileHashes);
+        $diff = $this->uploadChangedRedirects($diff, $localRedirectLocations);
         foreach ($this->retainPaths as $retainPath) {
             $diff['delete'] = array_filter($diff['delete'], function ($path) use ($retainPath) {
                 return strncmp($path, $retainPath, strlen($retainPath)) !== 0;
             }, \ARRAY_FILTER_USE_KEY);
         }
+        $diff['delete'] = $this->excludeBuildKeys($deployment->buildId(), $diff['delete']);
         $resultIds = [];
         foreach ($diff['keep'] as $key => $hash) {
             $resultIds[] = $localFileResultIds[$key];
@@ -278,13 +288,71 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
             }
             $arguments['ContentType'] = $contentType;
         }
-        if ($result->redirectUrl() && $this->isSupportedRedirectLocation($result->redirectUrl())) {
-            $arguments['WebsiteRedirectLocation'] = (string) $result->redirectUrl();
+        $redirectLocation = $this->redirectLocation($result);
+        if ($redirectLocation !== null) {
+            $arguments['WebsiteRedirectLocation'] = $redirectLocation;
         }
         if ($this->objectAcl) {
             $arguments['ACL'] = $this->objectAcl;
         }
         return $this->s3Client->putObject($arguments);
+    }
+    private function redirectLocation(Result $result): ?string
+    {
+        $redirectUrl = $result->redirectUrl();
+        if ($redirectUrl === null || !$this->isSupportedRedirectLocation($redirectUrl)) {
+            return null;
+        }
+        return (string) $redirectUrl;
+    }
+    private function uploadChangedRedirects(array $diff, array $localRedirectLocations): array
+    {
+        $keys = array_keys(array_intersect_key($localRedirectLocations, $diff['keep']));
+        if ($keys === []) {
+            return $diff;
+        }
+        $started = microtime(\true);
+        $numUnchecked = 0;
+        $error = null;
+        $denied = \false;
+        $chunks = array_merge([array_slice($keys, 0, 1)], array_chunk(array_slice($keys, 1), 50));
+        foreach ($chunks as $chunk) {
+            if ($denied) {
+                $numUnchecked += count($chunk);
+                continue;
+            }
+            $heads = [];
+            foreach ($chunk as $key) {
+                $heads[$key] = $this->s3Client->headObject(['Bucket' => $this->bucket, 'Key' => $key]);
+            }
+            foreach ($heads as $key => $head) {
+                try {
+                    $remoteLocation = $head->getWebsiteRedirectLocation();
+                    $remoteLocation = $remoteLocation === '' ? null : $remoteLocation;
+                } catch (AwsException $e) {
+                    $status = $e instanceof HttpException ? $e->getCode() : 0;
+                    if ($status === 404) {
+                        $diff['upload'][$key] = $diff['keep'][$key];
+                        unset($diff['keep'][$key]);
+                        continue;
+                    }
+                    $numUnchecked++;
+                    $error = $error ?? ($status ? "HTTP {$status}" : $e->getMessage());
+                    $denied = $denied || $status === 401 || $status === 403;
+                    continue;
+                }
+                if ($remoteLocation === $localRedirectLocations[$key]) {
+                    continue;
+                }
+                $diff['upload'][$key] = $diff['keep'][$key];
+                unset($diff['keep'][$key]);
+            }
+        }
+        $this->logger->info(sprintf('Checked the redirect target of %d objects in %.1f seconds', count($keys) - $numUnchecked, microtime(\true) - $started), $this->loggerContext);
+        if ($numUnchecked > 0) {
+            $this->logger->warning(sprintf('Unable to check whether the redirect target of %d objects changed (%s), so they were kept as they are: to publish a changed redirect target, the access key needs the s3:GetObject permission on the bucket', $numUnchecked, $error), $this->loggerContext);
+        }
+        return $diff;
     }
     private function isSupportedRedirectLocation(UriInterface $url): bool
     {
@@ -303,9 +371,15 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
     {
         $this->loggerContext = ['deploymentId' => $deployment->id()];
         $this->logger->info('Finishing deployment', $this->loggerContext);
-        if ($deployment->metadata()) {
-            $this->deleteStaleFiles($deployment->metadata());
-            $this->invalidateCache($deployment->metadata(), $deployment->id());
+        $metadata = $deployment->metadata();
+        if ($metadata) {
+            $deleteKeys = [];
+            foreach ($metadata['deleteFiles'] ?? [] as $key) {
+                $deleteKeys[$key] = $key;
+            }
+            $metadata['deleteFiles'] = array_values($this->excludeBuildKeys($deployment->buildId(), $deleteKeys));
+            $this->deleteStaleFiles($metadata);
+            $this->invalidateCache($metadata, $deployment->id());
         }
         return \true;
     }
@@ -364,6 +438,24 @@ final class AwsDeployStrategy implements DeployStrategyInterface, LoggerAwareInt
         }
         $path = PathHelper::determineFilePath($path);
         return $this->prefix . ltrim($path, '/');
+    }
+    private function excludeBuildKeys(string $buildId, array $deleteKeys): array
+    {
+        if ($deleteKeys === []) {
+            return [];
+        }
+        foreach ($this->resultRepository->findByBuildId($buildId) as $result) {
+            try {
+                $key = $this->pathToKey($result->url()->getPath());
+            } catch (UnsafePathException $e) {
+                continue;
+            }
+            unset($deleteKeys[$key]);
+            if ($deleteKeys === []) {
+                break;
+            }
+        }
+        return $deleteKeys;
     }
     private function keyToPath(string $key): string
     {

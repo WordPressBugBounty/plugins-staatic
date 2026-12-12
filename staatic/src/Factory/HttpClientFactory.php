@@ -14,6 +14,7 @@ use Staatic\Vendor\GuzzleRetry\GuzzleRetryMiddleware;
 use Staatic\Vendor\Psr\Http\Message\RequestInterface;
 use Staatic\WordPress\Bridge\ClientMetadataHttpClient;
 use Staatic\WordPress\Bridge\HttpsToHttpMiddleware;
+use Staatic\WordPress\Bridge\IdnHostMiddleware;
 use Staatic\WordPress\Bridge\MaintenanceAwareRetryDecider;
 use Staatic\WordPress\Bridge\RewriteResponseBodyMiddleware;
 use Staatic\WordPress\Service\SiteUrlProvider;
@@ -190,9 +191,13 @@ final class HttpClientFactory
      * the retry middleware makes (whose on_retry_callback may rewrite the request) and every hop
      * the redirect middleware follows passes through it with its final destination. Middleware
      * a caller pushes afterwards (the OAuth signer) only adds credentials.
+     *
+     * The Unicode host conversion sits just before it for the same reason: a redirect or retry
+     * can name a Unicode host too.
      */
     private function withClientMetadataGuard(HandlerStack $stack): HandlerStack
     {
+        $stack->push(IdnHostMiddleware::factory(), 'staatic_idn_host');
         $stack->push($this->clientMetadataMiddleware($this->staaticApiHost), 'staatic_client_metadata');
 
         return $stack;

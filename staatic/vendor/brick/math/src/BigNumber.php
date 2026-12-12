@@ -64,11 +64,11 @@ abstract class BigNumber implements JsonSerializable
                     $value = null;
                 }
             });
-            $sign = $matches['sign'];
-            $point = $matches['point'];
-            $integral = $matches['integral'];
-            $fractional = $matches['fractional'];
-            $exponent = $matches['exponent'];
+            $sign = $matches['sign'] ?? null;
+            $point = $matches['point'] ?? null;
+            $integral = $matches['integral'] ?? null;
+            $fractional = $matches['fractional'] ?? null;
+            $exponent = $matches['exponent'] ?? null;
             if ($integral === null && $fractional === null) {
                 throw NumberFormatException::invalidFormat($value);
             }

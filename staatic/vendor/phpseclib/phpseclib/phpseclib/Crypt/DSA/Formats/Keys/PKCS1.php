@@ -5,6 +5,7 @@ namespace Staatic\Vendor\phpseclib3\Crypt\DSA\Formats\Keys;
 use RuntimeException;
 use Staatic\Vendor\phpseclib3\File\ASN1\Maps\DSAParams;
 use Staatic\Vendor\phpseclib3\File\ASN1\Maps\DSAPrivateKey;
+use UnexpectedValueException;
 use Staatic\Vendor\phpseclib3\File\ASN1\Maps\DSAPublicKey;
 use Staatic\Vendor\phpseclib3\Common\Functions\Strings;
 use Staatic\Vendor\phpseclib3\Crypt\Common\Formats\Keys\PKCS1 as Progenitor;
@@ -26,10 +27,9 @@ abstract class PKCS1 extends Progenitor
         }
         $key = ASN1::asn1map($decoded[0], DSAPrivateKey::MAP);
         if (is_array($key)) {
-            return $key;
-        }
-        $key = ASN1::asn1map($decoded[0], DSAPublicKey::MAP);
-        if (is_array($key)) {
+            if ($key['version']->toString() !== '0') {
+                throw new UnexpectedValueException('Version number is not valid');
+            }
             return $key;
         }
         throw new RuntimeException('Unable to perform ASN1 mapping');

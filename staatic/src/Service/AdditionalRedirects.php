@@ -24,7 +24,7 @@ class AdditionalRedirects
 
                 continue;
             }
-            [$origin, $redirectUrl, $statusCode] = array_pad(str_getcsv($line, ' '), 3, null);
+            [$origin, $redirectUrl, $statusCode] = array_pad(str_getcsv($line, ' ', '"', '\\'), 3, null);
             if (!$origin) {
                 continue;
             }

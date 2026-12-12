@@ -3,6 +3,7 @@
 namespace Staatic\Vendor\phpseclib3\Math;
 
 use OutOfBoundsException;
+use InvalidArgumentException;
 use Staatic\Vendor\phpseclib3\Common\Functions\Strings;
 use Staatic\Vendor\phpseclib3\Math\BinaryField\Integer;
 use Staatic\Vendor\phpseclib3\Math\Common\FiniteField;
@@ -16,6 +17,14 @@ class BinaryField extends FiniteField
         $m = array_shift($indices);
         if ($m > 571) {
             throw new OutOfBoundsException('Degrees larger than 571 are not supported');
+        }
+        if ($m < 1) {
+            throw new InvalidArgumentException('The degree must be at least 1');
+        }
+        foreach ($indices as $index) {
+            if ($index < 0 || $index >= $m) {
+                throw new InvalidArgumentException('The exponents of the reduction polynomial must be between 0 and the degree');
+            }
         }
         $val = str_repeat('0', $m) . '1';
         foreach ($indices as $index) {

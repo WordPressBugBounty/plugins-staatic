@@ -166,7 +166,7 @@ final class NativeResponse implements ResponseInterface, StreamableInterface
         $this->canary->cancel();
         $this->handle = $this->buffer = $this->inflate = $this->onProgress = null;
     }
-    private static function schedule(self $response, array &$runningResponses): void
+    private static function schedule($response, &$runningResponses): void
     {
         if (!isset($runningResponses[$i = $response->multi->id])) {
             $runningResponses[$i] = [$response->multi, []];
@@ -177,7 +177,7 @@ final class NativeResponse implements ResponseInterface, StreamableInterface
             $response->multi->handlesActivity[$response->id][] = null !== $response->info['error'] ? new TransportException($response->info['error']) : null;
         }
     }
-    private static function perform(ClientState $multi, array &$responses = null): void
+    private static function perform($multi, &$responses = null): void
     {
         foreach ($multi->openHandles as $i => [$pauseExpiry, $h, $buffer, $onProgress]) {
             if ($pauseExpiry) {
@@ -260,7 +260,7 @@ final class NativeResponse implements ResponseInterface, StreamableInterface
             }
         }
     }
-    private static function select(ClientState $multi, float $timeout): int
+    private static function select($multi, $timeout): int
     {
         if (!$multi->sleep = !$multi->sleep) {
             return -1;

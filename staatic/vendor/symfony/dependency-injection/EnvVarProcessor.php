@@ -24,7 +24,7 @@ class EnvVarProcessor implements EnvVarProcessorInterface
      * @var mixed[]
      */
     private $loadedVars = [];
-    public function __construct(ContainerInterface $container, Traversable $loaders = null)
+    public function __construct(ContainerInterface $container, ?Traversable $loaders = null)
     {
         $this->container = $container;
         $this->loaders = $loaders ?? new ArrayIterator();

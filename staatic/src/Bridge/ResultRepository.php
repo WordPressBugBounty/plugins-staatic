@@ -137,6 +137,13 @@ final class ResultRepository implements ResultRepositoryInterface, LoggerAwareIn
             $sourceBuildId
         );
         $rows = $this->wpdb->get_results($statement, \ARRAY_A);
+        // wpdb answers a failed read like an empty one; merging nothing would leave the build
+        // with only its own results, and deploying it would remove the rest of the site.
+        if (!is_array($rows) || $this->wpdb->last_error !== '') {
+            throw new RuntimeException(
+                "Unable to read the results of build #{$sourceBuildId} to merge: {$this->wpdb->last_error}"
+            );
+        }
         $insertValues = [];
         foreach ($rows as $row) {
             $insertValues[] = [
@@ -396,6 +403,9 @@ final class ResultRepository implements ResultRepositoryInterface, LoggerAwareIn
                 ),
                 \ARRAY_A
             );
+            if (!is_array($rows) || $this->wpdb->last_error !== '') {
+                throw new RuntimeException("Unable to read results of build #{$buildId}: {$this->wpdb->last_error}");
+            }
             foreach ($rows as $row) {
                 $cursor = (int) $row['id'];
                 yield $this->rowToResult($row);

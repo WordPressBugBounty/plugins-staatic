@@ -22,7 +22,7 @@ class RetainPaths
 
                 continue;
             }
-            [$path] = array_pad(str_getcsv($line, ' '), 1, null);
+            [$path] = array_pad(str_getcsv($line, ' ', '"', '\\'), 1, null);
             if (!$path) {
                 continue;
             }

@@ -10,6 +10,7 @@ use Staatic\Vendor\phpseclib3\Exception\UnsupportedFormatException;
 use Staatic\Vendor\phpseclib3\Math\BigInteger;
 abstract class MontgomeryPrivate
 {
+    use Common;
     const IS_INVISIBLE = \true;
     public static function load($key, $password = '')
     {
@@ -23,10 +24,8 @@ abstract class MontgomeryPrivate
             default:
                 throw new LengthException('The only supported lengths are 32 and 56');
         }
-        $components = ['curve' => $curve];
-        $components['dA'] = new BigInteger($key, 256);
-        $curve->rangeCheck($components['dA']);
-        $components['QA'] = $components['curve']->multiplyPoint($components['curve']->getBasePoint(), $components['dA']);
+        $components = ['curve' => $curve, 'dA' => new BigInteger($key, 256)];
+        $components['QA'] = self::deriveMontgomeryPublicKey($components);
         return $components;
     }
     /**
@@ -47,6 +46,6 @@ abstract class MontgomeryPrivate
         if (!empty($password) && is_string($password)) {
             throw new UnsupportedFormatException('MontgomeryPrivate private keys do not support encryption');
         }
-        return $privateKey->toBytes();
+        return str_pad($privateKey->toBytes(), $curve::SIZE, "\x00", \STR_PAD_RIGHT);
     }
 }

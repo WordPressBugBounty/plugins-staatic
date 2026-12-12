@@ -30,10 +30,12 @@ class RejectedPromise implements PromiseInterface
         $reason = $this->reason;
         $p = new Promise([$queue, 'run']);
         $queue->add(static function () use ($p, $reason, $onRejected): void {
-            if (Is::pending($p)) {
-                try {
+            try {
+                if (State::isPending($p)) {
                     $p->resolve($onRejected($reason));
-                } catch (Throwable $e) {
+                }
+            } catch (Throwable $e) {
+                if (State::isPending($p)) {
                     $p->reject($e);
                 }
             }

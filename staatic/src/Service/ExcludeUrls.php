@@ -25,7 +25,7 @@ class ExcludeUrls
 
                 continue;
             }
-            [$url] = array_pad(str_getcsv($line, ' '), 1, null);
+            [$url] = array_pad(str_getcsv($line, ' ', '"', '\\'), 1, null);
 
             try {
                 $authority = (new Uri($url))->getAuthority();
@@ -40,6 +40,19 @@ class ExcludeUrls
                     continue;
                 }
             } catch (MalformedUriException $exception) {
+                // A regex rule need not parse as a URL; any other line would abort every
+                // publication when the exclude rules are built, so it is skipped like an
+                // unparsable Additional URL.
+                if (!self::isRegexRule((string) $url)) {
+                    $errors->add('invalid_exclude_url', sprintf(
+                        /* translators: 1: URL. */
+                        __('URL "%1$s" is malformed.', 'staatic'),
+                        esc_html($url)
+                    ));
+                    $newValue[] = "# {$line}";
+
+                    continue;
+                }
             }
             $newValue[] = $line;
             $resolvedValue[(string) $url] = $url;
@@ -50,6 +63,19 @@ class ExcludeUrls
             'resolvedValue' => array_values($resolvedValue),
             'errors' => $errors
         ];
+    }
+
+    /** Same test as ExcludeRulesUrlEvaluator, which never parses a regex rule as a URL. */
+    private static function isRegexRule(string $line): bool
+    {
+        return strlen($line) > 2 && strncmp($line, '~', strlen('~')) === 0 && substr_compare(
+            $line,
+            '~',
+            -strlen('~')
+        ) === 0 && @preg_match(
+            $line,
+            ''
+        ) !== \false;
     }
 
     /**

@@ -36,7 +36,7 @@ class TraceableResponse implements ResponseInterface, StreamableInterface
      * @var \Staatic\Vendor\Symfony\Component\Stopwatch\StopwatchEvent|null
      */
     private $event;
-    public function __construct(HttpClientInterface $client, ResponseInterface $response, &$content, StopwatchEvent $event = null)
+    public function __construct(HttpClientInterface $client, ResponseInterface $response, &$content, ?StopwatchEvent $event = null)
     {
         $this->client = $client;
         $this->response = $response;

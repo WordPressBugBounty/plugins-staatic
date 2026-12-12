@@ -179,7 +179,9 @@ abstract class PKCS8 extends PKCS
                     if (!$temp) {
                         throw new RuntimeException('Unable to decode BER');
                     }
-                    extract(ASN1::asn1map($temp[0], PBEParameter::MAP));
+                    $map = ASN1::asn1map($temp[0], PBEParameter::MAP);
+                    $salt = $map['salt'];
+                    $iterationCount = $map['iterationCount'];
                     $iterationCount = (int) $iterationCount->toString();
                     $cipher->setPassword($password, $kdf, $hash, $salt, $iterationCount);
                     $key = $cipher->decrypt($decrypted['encryptedData']);
@@ -195,7 +197,8 @@ abstract class PKCS8 extends PKCS
                         throw new RuntimeException('Unable to decode BER');
                     }
                     $temp = ASN1::asn1map($temp[0], PBES2params::MAP);
-                    extract($temp);
+                    $keyDerivationFunc = $temp['keyDerivationFunc'];
+                    $encryptionScheme = $temp['encryptionScheme'];
                     $cipher = self::getPBES2EncryptionObject($encryptionScheme['algorithm']);
                     $meta['meta']['cipher'] = $encryptionScheme['algorithm'];
                     $temp = ASN1::decodeBER($decrypted['encryptionAlgorithm']['parameters']);
@@ -203,7 +206,8 @@ abstract class PKCS8 extends PKCS
                         throw new RuntimeException('Unable to decode BER');
                     }
                     $temp = ASN1::asn1map($temp[0], PBES2params::MAP);
-                    extract($temp);
+                    $keyDerivationFunc = $temp['keyDerivationFunc'];
+                    $encryptionScheme = $temp['encryptionScheme'];
                     if (!$cipher instanceof RC2) {
                         $cipher->setIV($encryptionScheme['parameters']['octetString']);
                     } else {
@@ -211,7 +215,9 @@ abstract class PKCS8 extends PKCS
                         if (!$temp) {
                             throw new RuntimeException('Unable to decode BER');
                         }
-                        extract(ASN1::asn1map($temp[0], RC2CBCParameter::MAP));
+                        $map = ASN1::asn1map($temp[0], RC2CBCParameter::MAP);
+                        $rc2ParametersVersion = $map['rc2ParametersVersion'];
+                        $iv = $map['iv'];
                         $effectiveKeyLength = (int) $rc2ParametersVersion->toString();
                         switch ($effectiveKeyLength) {
                             case 160:
@@ -234,9 +240,13 @@ abstract class PKCS8 extends PKCS
                             if (!$temp) {
                                 throw new RuntimeException('Unable to decode BER');
                             }
-                            $prf = ['algorithm' => 'id-hmacWithSHA1'];
                             $params = ASN1::asn1map($temp[0], PBKDF2params::MAP);
-                            extract($params);
+                            if (empty($params['prf'])) {
+                                $params['prf'] = ['algorithm' => 'id-hmacWithSHA1'];
+                            }
+                            $salt = $params['salt'];
+                            $iterationCount = $params['iterationCount'];
+                            $prf = $params['prf'];
                             $meta['meta']['prf'] = $prf['algorithm'];
                             $hash = str_replace('-', '/', substr($prf['algorithm'], 11));
                             $params = [$password, 'pbkdf2', $hash, $salt, (int) $iterationCount->toString()];
@@ -317,7 +327,7 @@ abstract class PKCS8 extends PKCS
     {
         self::initialize_static_variables();
         $key = ['version' => 'v1', 'privateKeyAlgorithm' => ['algorithm' => is_string(static::OID_NAME) ? static::OID_NAME : $oid], 'privateKey' => $key];
-        if ($oid != 'id-Ed25519' && $oid != 'id-Ed448') {
+        if ($oid != 'id-Ed25519' && $oid != 'id-Ed448' && $oid != 'id-X25519' && $oid != 'id-X448') {
             $key['privateKeyAlgorithm']['parameters'] = $params;
         }
         if (!empty($attr)) {
@@ -379,7 +389,7 @@ abstract class PKCS8 extends PKCS
     {
         self::initialize_static_variables();
         $key = ['publicKeyAlgorithm' => ['algorithm' => is_string(static::OID_NAME) ? static::OID_NAME : $oid], 'publicKey' => "\x00" . $key];
-        if ($oid != 'id-Ed25519' && $oid != 'id-Ed448') {
+        if ($oid != 'id-Ed25519' && $oid != 'id-Ed448' && $oid != 'id-X25519' && $oid != 'id-X448') {
             $key['publicKeyAlgorithm']['parameters'] = $params;
         }
         $key = ASN1::encodeDER($key, PublicKeyInfo::MAP);

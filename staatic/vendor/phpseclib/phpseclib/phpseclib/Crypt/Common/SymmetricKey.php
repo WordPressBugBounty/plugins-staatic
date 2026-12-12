@@ -73,6 +73,7 @@ abstract class SymmetricKey
     private static $gcmField;
     private static $poly1305Field;
     protected static $use_reg_intval;
+    private static $openssl_cipher_methods;
     protected $poly1305Key;
     protected $usePoly1305 = \false;
     private $origIV = \false;
@@ -117,6 +118,9 @@ abstract class SymmetricKey
     {
         if (!isset(self::$use_reg_intval)) {
             switch (\true) {
+                case \PHP_VERSION_ID >= 80500 && \PHP_INT_SIZE == 4:
+                    self::$use_reg_intval = \false;
+                    break;
                 case (\PHP_OS & "\xdf\xdf\xdf") === 'WIN':
                 case !function_exists('php_uname'):
                 case !is_string(php_uname('m')):
@@ -237,6 +241,9 @@ abstract class SymmetricKey
                 }
                 $salt = $func_args[0];
                 $rounds = isset($func_args[1]) ? $func_args[1] : 16;
+                if ($rounds > 250) {
+                    throw new RuntimeException('Iteration count too high');
+                }
                 $keylen = isset($func_args[2]) ? $func_args[2] : $this->key_length;
                 $key = Blowfish::bcrypt_pbkdf($password, $salt, $keylen + $this->block_size, $rounds);
                 $this->setKey(substr($key, 0, $keylen));
@@ -250,6 +257,9 @@ abstract class SymmetricKey
                 $hashObj->setHash($hash);
                 $salt = isset($func_args[1]) ? $func_args[1] : $this->password_default_salt;
                 $count = isset($func_args[2]) ? $func_args[2] : 1000;
+                if ($count > 5000000) {
+                    throw new RuntimeException('Iteration count too high');
+                }
                 if (isset($func_args[3])) {
                     if ($func_args[3] <= 0) {
                         throw new LengthException('Derived key length cannot be longer 0 or less');
@@ -459,7 +469,7 @@ abstract class SymmetricKey
                     if ($this->continuousBuffer) {
                         $this->encryptIV = $iv;
                     }
-                    break;
+                    return $ciphertext;
                 case self::MODE_OFB:
                     return $this->openssl_ofb_process($plaintext, $this->encryptIV, $this->enbuffer);
             }
@@ -1021,9 +1031,6 @@ abstract class SymmetricKey
     }
     public function setTag($tag)
     {
-        if ($this->usePoly1305 && !isset($this->poly1305Key) && method_exists($this, 'createPoly1305Key')) {
-            $this->createPoly1305Key();
-        }
         if ($this->mode != self::MODE_GCM && !$this->usePoly1305) {
             throw new BadMethodCallException('Authentication tags are only utilized in GCM mode or with Poly1305');
         }
@@ -1183,6 +1190,13 @@ abstract class SymmetricKey
         $this->continuousBuffer = \false;
         $this->setEngine();
     }
+    protected static function isValidOpenSSLCipher($method)
+    {
+        if (!isset(self::$openssl_cipher_methods)) {
+            self::$openssl_cipher_methods = array_fill_keys(openssl_get_cipher_methods(), \true);
+        }
+        return isset(self::$openssl_cipher_methods[$method]);
+    }
     protected function isValidEngineHelper($engine)
     {
         switch ($engine) {
@@ -1192,13 +1206,12 @@ abstract class SymmetricKey
                 if (!$result) {
                     return \false;
                 }
-                $methods = openssl_get_cipher_methods();
-                if (in_array($this->cipher_name_openssl, $methods)) {
+                if (self::isValidOpenSSLCipher($this->cipher_name_openssl)) {
                     return \true;
                 }
                 switch ($this->mode) {
                     case self::MODE_CTR:
-                        if (in_array($this->cipher_name_openssl_ecb, $methods)) {
+                        if (self::isValidOpenSSLCipher($this->cipher_name_openssl_ecb)) {
                             $this->openssl_emulate_ctr = \true;
                             return \true;
                         }
@@ -1357,7 +1370,7 @@ abstract class SymmetricKey
             return $text;
         }
         $length = ord($text[strlen($text) - 1]);
-        if (!$length || $length > $this->block_size) {
+        if (!$length | $length > $this->block_size) {
             throw new BadDecryptionException("The ciphertext has an invalid padding length ({$length}) compared to the block size ({$this->block_size})");
         }
         return substr($text, 0, -$length);
@@ -1410,10 +1423,10 @@ abstract class SymmetricKey
                             if (strlen($_block) > strlen($_buffer["ciphertext"])) {
                                 $in = $_xor;
                                 ' . $encrypt_block . '
-                                \phpseclib3\Common\Functions\Strings::increment_str($_xor);
+                                \Staatic\Vendor\phpseclib3\Common\Functions\Strings::increment_str($_xor);
                                 $_buffer["ciphertext"].= $in;
                             }
-                            $_key = \phpseclib3\Common\Functions\Strings::shift($_buffer["ciphertext"], ' . $block_size . ');
+                            $_key = \Staatic\Vendor\phpseclib3\Common\Functions\Strings::shift($_buffer["ciphertext"], ' . $block_size . ');
                             $_ciphertext.= $_block ^ $_key;
                         }
                     } else {
@@ -1421,7 +1434,7 @@ abstract class SymmetricKey
                             $_block = substr($_text, $_i, ' . $block_size . ');
                             $in = $_xor;
                             ' . $encrypt_block . '
-                            \phpseclib3\Common\Functions\Strings::increment_str($_xor);
+                            \Staatic\Vendor\phpseclib3\Common\Functions\Strings::increment_str($_xor);
                             $_key = $in;
                             $_ciphertext.= $_block ^ $_key;
                         }
@@ -1447,10 +1460,10 @@ abstract class SymmetricKey
                             if (strlen($_block) > strlen($_buffer["ciphertext"])) {
                                 $in = $_xor;
                                 ' . $encrypt_block . '
-                                \phpseclib3\Common\Functions\Strings::increment_str($_xor);
+                                \Staatic\Vendor\phpseclib3\Common\Functions\Strings::increment_str($_xor);
                                 $_buffer["ciphertext"].= $in;
                             }
-                            $_key = \phpseclib3\Common\Functions\Strings::shift($_buffer["ciphertext"], ' . $block_size . ');
+                            $_key = \Staatic\Vendor\phpseclib3\Common\Functions\Strings::shift($_buffer["ciphertext"], ' . $block_size . ');
                             $_plaintext.= $_block ^ $_key;
                         }
                     } else {
@@ -1458,7 +1471,7 @@ abstract class SymmetricKey
                             $_block = substr($_text, $_i, ' . $block_size . ');
                             $in = $_xor;
                             ' . $encrypt_block . '
-                            \phpseclib3\Common\Functions\Strings::increment_str($_xor);
+                            \Staatic\Vendor\phpseclib3\Common\Functions\Strings::increment_str($_xor);
                             $_key = $in;
                             $_plaintext.= $_block ^ $_key;
                         }
@@ -1671,7 +1684,7 @@ abstract class SymmetricKey
                                 $_xor = $in;
                                 $_buffer["xor"].= $_xor;
                             }
-                            $_key = \phpseclib3\Common\Functions\Strings::shift($_buffer["xor"], ' . $block_size . ');
+                            $_key = \Staatic\Vendor\phpseclib3\Common\Functions\Strings::shift($_buffer["xor"], ' . $block_size . ');
                             $_ciphertext.= $_block ^ $_key;
                         }
                     } else {
@@ -1706,7 +1719,7 @@ abstract class SymmetricKey
                                 $_xor = $in;
                                 $_buffer["xor"].= $_xor;
                             }
-                            $_key = \phpseclib3\Common\Functions\Strings::shift($_buffer["xor"], ' . $block_size . ');
+                            $_key = \Staatic\Vendor\phpseclib3\Common\Functions\Strings::shift($_buffer["xor"], ' . $block_size . ');
                             $_plaintext.= $_block ^ $_key;
                         }
                     } else {

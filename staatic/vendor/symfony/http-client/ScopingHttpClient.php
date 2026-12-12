@@ -24,7 +24,7 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface, LoggerAw
      * @var string|null
      */
     private $defaultRegexp;
-    public function __construct(HttpClientInterface $client, array $defaultOptionsByRegexp, string $defaultRegexp = null)
+    public function __construct(HttpClientInterface $client, array $defaultOptionsByRegexp, ?string $defaultRegexp = null)
     {
         $this->client = $client;
         $this->defaultOptionsByRegexp = $defaultOptionsByRegexp;

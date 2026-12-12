@@ -112,7 +112,7 @@ final class CheckTypeDeclarationsPass extends AbstractRecursivePass
     /**
      * @param mixed $value
      */
-    private function checkType(Definition $checkedDefinition, $value, ReflectionParameter $parameter, ?string $envPlaceholderUniquePrefix, ReflectionType $reflectionType = null): void
+    private function checkType(Definition $checkedDefinition, $value, ReflectionParameter $parameter, ?string $envPlaceholderUniquePrefix, ?ReflectionType $reflectionType = null): void
     {
         $reflectionType = $reflectionType ?? $parameter->getType();
         if ($reflectionType instanceof ReflectionUnionType) {

@@ -32,6 +32,9 @@ abstract class PKCS1 extends Progenitor
         }
         $key = ASN1::asn1map($decoded[0], RSAPrivateKey::MAP);
         if (is_array($key)) {
+            if ($key['version'] === \false) {
+                throw new UnexpectedValueException('Version number is not valid');
+            }
             $components += ['modulus' => $key['modulus'], 'publicExponent' => $key['publicExponent'], 'privateExponent' => $key['privateExponent'], 'primes' => [1 => $key['prime1'], $key['prime2']], 'exponents' => [1 => $key['exponent1'], $key['exponent2']], 'coefficients' => [2 => $key['coefficient']]];
             if ($key['version'] == 'multi') {
                 foreach ($key['otherPrimeInfos'] as $primeInfo) {
@@ -51,6 +54,19 @@ abstract class PKCS1 extends Progenitor
         }
         if (!isset($components['isPublicKey'])) {
             $components['isPublicKey'] = \true;
+        }
+        $components = $components + $key;
+        foreach ($components as &$val) {
+            if ($val instanceof BigInteger) {
+                $val = self::makePositive($val);
+            }
+            if (is_array($val)) {
+                foreach ($val as &$subval) {
+                    if ($subval instanceof BigInteger) {
+                        $subval = self::makePositive($subval);
+                    }
+                }
+            }
         }
         return $components + $key;
     }
@@ -82,5 +98,9 @@ abstract class PKCS1 extends Progenitor
         $key = ['modulus' => $n, 'publicExponent' => $e];
         $key = ASN1::encodeDER($key, RSAPublicKey::MAP);
         return self::wrapPublicKey($key, 'RSA');
+    }
+    private static function makePositive(BigInteger $x)
+    {
+        return $x->isNegative() ? new BigInteger($x->toBytes(\true), 256) : $x;
     }
 }

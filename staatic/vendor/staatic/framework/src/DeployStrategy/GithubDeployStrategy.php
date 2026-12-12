@@ -188,6 +188,19 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
                 return strncmp($path, $retainPath, strlen($retainPath)) !== 0;
             }, \ARRAY_FILTER_USE_KEY);
         }
+        if ($diff['delete'] !== []) {
+            foreach ($this->resultRepository->findByBuildId($deployment->buildId()) as $result) {
+                try {
+                    $filePath = $this->determineFilePath($result->url()->getPath());
+                } catch (UnsafePathException $e) {
+                    continue;
+                }
+                unset($diff['delete'][$filePath]);
+                if ($diff['delete'] === []) {
+                    break;
+                }
+            }
+        }
         $resultIds = [];
         foreach ($diff['keep'] as $filePath => $hash) {
             $resultIds[] = $localFileResultIds[$filePath];

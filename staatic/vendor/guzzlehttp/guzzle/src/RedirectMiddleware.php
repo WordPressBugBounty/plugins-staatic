@@ -5,9 +5,11 @@ namespace Staatic\Vendor\GuzzleHttp;
 use InvalidArgumentException;
 use Staatic\Vendor\GuzzleHttp\Psr7\UriComparator;
 use Staatic\Vendor\GuzzleHttp\Psr7\Message;
+use RuntimeException;
 use Staatic\Vendor\GuzzleHttp\Psr7\UriResolver;
 use Staatic\Vendor\GuzzleHttp\Psr7\Uri;
 use Staatic\Vendor\GuzzleHttp\Exception\BadResponseException;
+use Staatic\Vendor\GuzzleHttp\Exception\RequestException;
 use Staatic\Vendor\GuzzleHttp\Exception\TooManyRedirectsException;
 use Staatic\Vendor\GuzzleHttp\Promise\PromiseInterface;
 use Staatic\Vendor\Psr\Http\Message\RequestInterface;
@@ -61,6 +63,7 @@ class RedirectMiddleware
         if (isset($options['allow_redirects']['on_redirect'])) {
             $options['allow_redirects']['on_redirect']($request, $response, $nextRequest->getUri());
         }
+        unset($options['delay']);
         $promise = $this($nextRequest, $options);
         if (!empty($options['allow_redirects']['track_redirects'])) {
             return $this->withTracking($promise, (string) $nextRequest->getUri(), $response->getStatusCode());
@@ -97,20 +100,28 @@ class RedirectMiddleware
         $protocols = $options['allow_redirects']['protocols'];
         $statusCode = $response->getStatusCode();
         if ($statusCode == 303 || $statusCode <= 302 && !$options['allow_redirects']['strict']) {
-            $safeMethods = ['GET', 'HEAD', 'OPTIONS'];
             $requestMethod = $request->getMethod();
-            $modify['method'] = in_array($requestMethod, $safeMethods) ? $requestMethod : 'GET';
-            $modify['body'] = '';
+            if ($requestMethod !== 'QUERY' || !\in_array($statusCode, [301, 302], \true)) {
+                $modify['method'] = \in_array($requestMethod, ['GET', 'HEAD', 'OPTIONS'], \true) ? $requestMethod : 'GET';
+                $modify['body'] = '';
+                $modify['remove_headers'] = ['Content-Length', 'Transfer-Encoding'];
+            }
         }
         $uri = self::redirectUri($request, $response, $protocols);
-        if (isset($options['idn_conversion']) && $options['idn_conversion'] !== \false) {
-            $idnOptions = $options['idn_conversion'] === \true ? \IDNA_DEFAULT : $options['idn_conversion'];
+        $idnOptions = Utils::normalizeIdnConversionOption($options['idn_conversion'] ?? null);
+        if ($idnOptions !== null) {
             $uri = Utils::idnUriConvert($uri, $idnOptions);
         }
         $modify['uri'] = $uri;
-        Message::rewindBody($request);
+        if (!isset($modify['body'])) {
+            try {
+                Message::rewindBody($request);
+            } catch (RuntimeException $e) {
+                throw new RequestException('Redirect failed because the request body could not be rewound: ' . $e->getMessage(), $request, $response, $e);
+            }
+        }
         if ($options['allow_redirects']['referer'] && $modify['uri']->getScheme() === $request->getUri()->getScheme()) {
-            $uri = $request->getUri()->withUserInfo('');
+            $uri = $request->getUri()->withUserInfo('')->withFragment('');
             $modify['set_headers']['Referer'] = (string) $uri;
         } else {
             $modify['remove_headers'][] = 'Referer';

@@ -13,6 +13,9 @@ use Staatic\Vendor\DOMWrap\Element;
 use Staatic\Vendor\DOMWrap\NodeList;
 trait ManipulationTrait
 {
+    /**
+     * @return mixed
+     */
     public function __call(string $name, array $arguments)
     {
         if (!method_exists($this, '_' . $name)) {
@@ -24,6 +27,9 @@ trait ManipulationTrait
     {
         return $this->getOuterHtml(\true);
     }
+    /**
+     * @param string|NodeList|DOMNode $input
+     */
     protected function inputPrepareAsTraversable($input): iterable
     {
         if ($input instanceof DOMNode) {
@@ -40,6 +46,10 @@ trait ManipulationTrait
         }
         return $nodes;
     }
+    /**
+     * @param string|NodeList|DOMNode $input
+     * @param bool $cloneForManipulate
+     */
     protected function inputAsNodeList($input, $cloneForManipulate = \true): NodeList
     {
         $nodes = $this->inputPrepareAsTraversable($input);
@@ -55,11 +65,17 @@ trait ManipulationTrait
         }
         return $newNodes;
     }
+    /**
+     * @param string|NodeList|DOMNode $input
+     */
     protected function inputAsFirstNode($input): ?DOMNode
     {
         $nodes = $this->inputAsNodeList($input);
         return $nodes->findXPath('self::*')->first();
     }
+    /**
+     * @param string $html
+     */
     protected function nodesFromHtml($html): NodeList
     {
         $class = get_class($this->document());
@@ -69,6 +85,7 @@ trait ManipulationTrait
         return $nodes;
     }
     /**
+     * @param string|NodeList|DOMNode|callable $input
      * @param callable $callback
      */
     protected function manipulateNodesWithInput($input, $callback): self
@@ -110,15 +127,24 @@ trait ManipulationTrait
         $this->detach($selector);
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function substituteWith($input): self
     {
         $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
             foreach ($newNodes as $newNode) {
-                $node->parent()->replaceChild($newNode, $node);
+                if ($node->parent()) {
+                    $node->parent()->replaceChild($newNode, $node);
+                }
             }
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @return $this|string
+     */
     public function text($input = null)
     {
         if (is_null($input)) {
@@ -133,6 +159,9 @@ trait ManipulationTrait
             return $carry . $node->textContent;
         }, '');
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function setText($input): self
     {
         if (is_string($input)) {
@@ -144,6 +173,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function precede($input): self
     {
         $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
@@ -153,6 +185,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function follow($input): self
     {
         $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
@@ -166,6 +201,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function prependWith($input): self
     {
         $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
@@ -175,6 +213,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function appendWith($input): self
     {
         $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
@@ -184,6 +225,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode $selector
+     */
     public function prependTo($selector): self
     {
         if ($selector instanceof DOMNode || $selector instanceof NodeList) {
@@ -194,6 +238,9 @@ trait ManipulationTrait
         $nodes->prependWith($this);
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode $selector
+     */
     public function appendTo($selector): self
     {
         if ($selector instanceof DOMNode || $selector instanceof NodeList) {
@@ -211,6 +258,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @return NodeList|DOMNode
+     */
     public function _clone()
     {
         $clonedNodes = $this->newNodeList();
@@ -256,6 +306,7 @@ trait ManipulationTrait
     }
     /**
      * @param string $name
+     * @param mixed $value
      */
     public function setAttr($name, $value): self
     {
@@ -268,6 +319,8 @@ trait ManipulationTrait
     }
     /**
      * @param string $name
+     * @param mixed $value
+     * @return $this|string
      */
     public function attr($name, $value = null)
     {
@@ -279,6 +332,7 @@ trait ManipulationTrait
     }
     /**
      * @param string $name
+     * @param string|callable $value
      * @param bool $addValue
      */
     protected function _pushAttrValue($name, $value, $addValue = \false): void
@@ -304,11 +358,17 @@ trait ManipulationTrait
             }
         });
     }
+    /**
+     * @param string|callable $class
+     */
     public function addClass($class): self
     {
         $this->_pushAttrValue('class', $class, \true);
         return $this;
     }
+    /**
+     * @param string|callable $class
+     */
     public function removeClass($class): self
     {
         $this->_pushAttrValue('class', $class);
@@ -353,6 +413,7 @@ trait ManipulationTrait
         return $stackNodes;
     }
     /**
+     * @param string|NodeList|DOMNode|callable $input
      * @param callable $callback
      */
     protected function wrapWithInputByCallback($input, $callback): void
@@ -369,6 +430,9 @@ trait ManipulationTrait
             }
         });
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function wrapInner($input): self
     {
         $this->wrapWithInputByCallback($input, function ($node, $stackNodes) {
@@ -380,6 +444,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function wrap($input): self
     {
         $this->wrapWithInputByCallback($input, function ($node, $stackNodes) {
@@ -389,6 +456,9 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function wrapAll($input): self
     {
         if (!$this->collection()->count()) {
@@ -446,6 +516,9 @@ trait ManipulationTrait
             return $carry . $this->document()->saveHTML($node);
         }, '');
     }
+    /**
+     * @param string|NodeList|DOMNode|callable $input
+     */
     public function setHtml($input): self
     {
         $this->manipulateNodesWithInput($input, function ($node, $newNodes) {
@@ -454,6 +527,10 @@ trait ManipulationTrait
         });
         return $this;
     }
+    /**
+     * @param string|NodeList|DOMNode|callable|null $input
+     * @return $this|string
+     */
     public function html($input = null)
     {
         if (is_null($input)) {
@@ -462,6 +539,9 @@ trait ManipulationTrait
             return $this->setHtml($input);
         }
     }
+    /**
+     * @param string|NodeList|DOMNode $input
+     */
     public function create($input): NodeList
     {
         return $this->inputAsNodeList($input);

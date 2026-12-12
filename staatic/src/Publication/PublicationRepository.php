@@ -207,6 +207,25 @@ final class PublicationRepository implements LoggerAwareInterface
 
     // Plugin specific methods
     /**
+     * @param string $publicationId
+     */
+    public function clearCurrentPublication($publicationId): void
+    {
+        // Compare the stored value in the UPDATE so a claim cannot slip between a read and a write.
+        $option = 'staatic_current_publication_id';
+        $updated = $this->wpdb->update($this->wpdb->prefix . 'options', [
+            'option_value' => ''
+        ], [
+            'option_name' => $option,
+            'option_value' => $publicationId
+        ]);
+        if ($updated) {
+            wp_cache_delete($option, 'options');
+            wp_cache_delete('alloptions', 'options');
+        }
+    }
+
+    /**
      * @return Publication[]
      */
     public function findAll(): array

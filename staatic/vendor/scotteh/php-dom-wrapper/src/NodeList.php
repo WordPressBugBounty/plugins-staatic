@@ -17,8 +17,11 @@ class NodeList extends NodeCollection
     use ManipulationTrait {
         ManipulationTrait::__call as __manipulationCall;
     }
+    /**
+     * @var Document
+     */
     protected $document;
-    public function __construct(Document $document = null, iterable $nodes = null)
+    public function __construct(?Document $document = null, ?iterable $nodes = null)
     {
         parent::__construct($nodes);
         $this->document = $document;
@@ -45,6 +48,7 @@ class NodeList extends NodeCollection
     }
     /**
      * @param \Staatic\Vendor\DOMWrap\NodeList $nodeList
+     * @return \Staatic\Vendor\DOMWrap\NodeList|DOMNode|null
      */
     public function result($nodeList)
     {
@@ -55,20 +59,34 @@ class NodeList extends NodeCollection
         array_reverse($this->nodes);
         return $this;
     }
+    /**
+     * @return mixed
+     */
     public function first()
     {
-        return !empty($this->nodes) ? $this->rewind() : null;
+        if (!empty($this->nodes)) {
+            $this->rewind();
+            return $this->current();
+        }
+        return null;
     }
+    /**
+     * @return mixed
+     */
     public function last()
     {
         return $this->end();
     }
+    /**
+     * @return mixed
+     */
     public function end()
     {
         return !empty($this->nodes) ? end($this->nodes) : null;
     }
     /**
      * @param int $key
+     * @return mixed
      */
     public function get($key)
     {
@@ -79,6 +97,7 @@ class NodeList extends NodeCollection
     }
     /**
      * @param int $key
+     * @param mixed $value
      */
     public function set($key, $value): self
     {
@@ -114,12 +133,13 @@ class NodeList extends NodeCollection
     }
     /**
      * @param callable $function
+     * @param mixed $initial
      */
     public function reduce($function, $initial = null)
     {
         return array_reduce($this->nodes, $function, $initial);
     }
-    public function toArray()
+    public function toArray(): iterable
     {
         return $this->nodes;
     }
@@ -135,6 +155,9 @@ class NodeList extends NodeCollection
             }
         }
     }
+    /**
+     * @param \Staatic\Vendor\DOMWrap\NodeList|mixed[] $elements
+     */
     public function merge($elements = []): NodeList
     {
         if (!is_array($elements)) {

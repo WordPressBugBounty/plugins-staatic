@@ -3,6 +3,7 @@
 namespace Staatic\Crawler\ResponseHandler;
 
 use Staatic\Vendor\GuzzleHttp\Psr7\UriResolver;
+use InvalidArgumentException;
 use Staatic\Vendor\Psr\Log\LoggerAwareInterface;
 use Staatic\Vendor\Psr\Log\LoggerAwareTrait;
 use Staatic\Vendor\Psr\Log\NullLogger;
@@ -30,9 +31,13 @@ class RedirectResponseHandler extends AbstractResponseHandler implements LoggerA
     {
         $redirectUrl = ResponseUtil::getRedirectUrl($crawlUrl->response());
         if (!$redirectUrl) {
-            return $crawlUrl;
+            return $crawlUrl->response()->getHeaderLine('Location') === '' ? $crawlUrl : $this->skipInvalidRedirect($crawlUrl);
         }
-        $resolvedUrl = UriResolver::resolve($crawlUrl->url(), $redirectUrl);
+        try {
+            $resolvedUrl = UriResolver::resolve($crawlUrl->url(), $redirectUrl);
+        } catch (InvalidArgumentException $exception) {
+            return $this->skipInvalidRedirect($crawlUrl);
+        }
         if ($crawlUrl->hasTag(CrawlerInterface::TAG_ENTRY_URL)) {
             $this->logger->warning("Entry URL resulted in redirect to '{$resolvedUrl}'");
         }
@@ -49,6 +54,11 @@ class RedirectResponseHandler extends AbstractResponseHandler implements LoggerA
         }
         $this->crawler->addToCrawlQueue(CrawlUrl::create($resolvedUrl, $crawlUrl, \true, $crawlUrl->tags(), $urlTransformation->transformedUrl()));
         return $crawlUrl;
+    }
+    private function skipInvalidRedirect(CrawlUrl $crawlUrl): CrawlUrl
+    {
+        $this->logger->warning("Unable to resolve redirect from '{$crawlUrl->url()}'");
+        return $crawlUrl->withTag(CrawlerInterface::TAG_DONT_SAVE);
     }
     private function hasExceededMaxRedirects(CrawlUrl $crawlUrl): bool
     {

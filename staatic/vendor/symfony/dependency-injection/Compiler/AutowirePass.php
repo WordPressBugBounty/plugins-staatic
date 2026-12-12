@@ -532,7 +532,7 @@ class AutowirePass extends AbstractRecursivePass
             $this->autowiringAliases[$type][$name] = $name;
         }
     }
-    private function getCombinedAlias(string $type, string $name = null): ?string
+    private function getCombinedAlias(string $type, ?string $name = null): ?string
     {
         if (strpos($type, '&') !== false) {
             $types = explode('&', $type);

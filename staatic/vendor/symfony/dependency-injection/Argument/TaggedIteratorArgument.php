@@ -28,7 +28,7 @@ class TaggedIteratorArgument extends IteratorArgument
      * @var mixed[]
      */
     private $exclude;
-    public function __construct(string $tag, string $indexAttribute = null, string $defaultIndexMethod = null, bool $needsIndexes = \false, string $defaultPriorityMethod = null, array $exclude = [])
+    public function __construct(string $tag, ?string $indexAttribute = null, ?string $defaultIndexMethod = null, bool $needsIndexes = \false, ?string $defaultPriorityMethod = null, array $exclude = [])
     {
         parent::__construct([]);
         if (null === $indexAttribute && $needsIndexes) {

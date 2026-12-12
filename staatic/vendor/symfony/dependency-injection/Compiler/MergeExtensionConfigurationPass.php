@@ -120,7 +120,7 @@ class MergeExtensionConfigurationContainerBuilder extends ContainerBuilder
      * @var string
      */
     private $extensionClass;
-    public function __construct(ExtensionInterface $extension, ParameterBagInterface $parameterBag = null)
+    public function __construct(ExtensionInterface $extension, ?ParameterBagInterface $parameterBag = null)
     {
         parent::__construct($parameterBag);
         $this->extensionClass = get_class($extension);
