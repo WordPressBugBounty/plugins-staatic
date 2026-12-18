@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace Staatic\WordPress\Service;
 
 use Staatic\Crawler\CrawlUrlProvider\AdditionalPathCrawlUrlProvider\AdditionalPath;
+use Staatic\WordPress\Util\SitePaths;
 use Staatic\WordPress\Util\WordpressEnv;
 use WP_Error;
 
 class AdditionalPaths
 {
     /**
+     * With $restrictToSite, the paths the current user may not choose are skipped, unless they
+     * are in $storedValue already.
      * @param string|null $value
+     * @param bool $restrictToSite
+     * @param string|null $storedValue
      */
-    public static function validateAndResolve($value): array
+    public static function validateAndResolve($value, $restrictToSite = \false, $storedValue = null): array
     {
         $value = self::convertLegacyFormat($value);
         $wordpressPath = wp_normalize_path(WordpressEnv::getWordpressPath());
@@ -21,6 +26,9 @@ class AdditionalPaths
         // Compared as real paths, so ".", "./", "wp-content/..", extra slashes and symbolic links
         // cannot pass the WordPress installation directory off as another path.
         $realWordpressPath = self::comparablePath(realpath($wordpressPath) ?: $wordpressPath);
+        $storedPaths = $restrictToSite ? array_map(function (AdditionalPath $path) {
+            return untrailingslashit($path->path());
+        }, self::resolve($storedValue)) : [];
         $newValue = $resolvedValue = [];
         $errors = new WP_Error();
         foreach (explode("\n", (string) $value) as $line) {
@@ -50,6 +58,23 @@ class AdditionalPaths
                 $errors->add('invalid_additional_path', sprintf(
                     /* translators: 1: Additional path. */
                     __('Path "%1$s" is the WordPress installation directory.', 'staatic'),
+                    esc_html($path)
+                ));
+                $newValue[] = "# {$line}";
+
+                continue;
+            }
+            // A stored entry is kept as written; any other spelling of it counts as a new entry.
+            if ($restrictToSite && !in_array(
+                untrailingslashit($normalizedPath),
+                $storedPaths,
+                \true
+            ) && !SitePaths::allowsBuildPath(
+                $realPath
+            )) {
+                $errors->add('invalid_additional_path', sprintf(
+                    /* translators: 1: Additional path. */
+                    __('Path "%1$s" is not part of this site\'s own uploads; on a multisite network, only a network administrator can add it.', 'staatic'),
                     esc_html($path)
                 ));
                 $newValue[] = "# {$line}";
@@ -110,7 +135,7 @@ class AdditionalPaths
      */
     public static function validate($value): WP_Error
     {
-        return self::validateAndResolve($value)['errors'];
+        return self::validateAndResolve($value, \true)['errors'];
     }
 
     /** @return AdditionalPath[]

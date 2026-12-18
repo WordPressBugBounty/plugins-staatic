@@ -306,7 +306,8 @@ final class StaticGeneratorFactory
             'domParser' => $domParser,
             'processNotFound' => $processNotFound,
             'htmlUrlExtractorMapping' => $this->htmlUrlExtractorMapping,
-            'extendedUrlContext' => $this->extendedUrlContext
+            'extendedUrlContext' => $this->extendedUrlContext,
+            'canonicalExcludeUrls' => $this->crawlProfileFactory->settingExcludeUrls()
         ], $publication));
         $this->refreshBatchBudget($crawlOptions, $limitedResources);
         $crawler = new Crawler(

@@ -30,20 +30,29 @@ final class SftpDeployStrategyFactory
      */
     private $httpClientFactory;
 
+    /**
+     * @var SftpHostKeyStore
+     */
+    private $hostKeyStore;
+
     public function __construct(
         ResultRepositoryInterface $resultRepository,
         ResourceRepositoryInterface $resourceRepository,
-        HttpClientFactory $httpClientFactory
+        HttpClientFactory $httpClientFactory,
+        SftpHostKeyStore $hostKeyStore
     )
     {
         $this->resultRepository = $resultRepository;
         $this->resourceRepository = $resourceRepository;
         $this->httpClientFactory = $httpClientFactory;
+        $this->hostKeyStore = $hostKeyStore;
     }
 
     public function __invoke(Publication $publication): DeployStrategyInterface
     {
-        return new SftpDeployStrategy($this->resultRepository, $this->resourceRepository, $this->options($publication));
+        return new SftpDeployStrategy($this->resultRepository, $this->resourceRepository, $this->options(
+            $publication
+        ), $this->hostKeyStore->verifier());
     }
 
     public function shouldRetryCallback(array $options, ?ResponseInterface $response = null): bool

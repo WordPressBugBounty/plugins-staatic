@@ -34,6 +34,12 @@ class MigrationCoordinatorFactory
         return new MigrationCoordinator($migrator, $namespace, $targetVersion, $this->wpdb);
     }
 
+    /** @return string[] */
+    public function namespaces(): array
+    {
+        return ['staatic'];
+    }
+
     /**
      * @param string $namespace
      */

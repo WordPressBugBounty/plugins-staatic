@@ -42,6 +42,11 @@ class RedeployCommand
      */
     protected $taskProvider;
 
+    /**
+     * @var PublicationLookup
+     */
+    protected $publicationLookup;
+
     use PublishesFromCli;
 
     public function __construct(
@@ -49,7 +54,8 @@ class RedeployCommand
         Formatter $formatter,
         PublicationRepository $publicationRepository,
         PublicationManagerInterface $publicationManager,
-        PublicationTaskProvider $taskProvider
+        PublicationTaskProvider $taskProvider,
+        PublicationLookup $publicationLookup
     )
     {
         $this->logger = $logger;
@@ -57,6 +63,7 @@ class RedeployCommand
         $this->publicationRepository = $publicationRepository;
         $this->publicationManager = $publicationManager;
         $this->taskProvider = $taskProvider;
+        $this->publicationLookup = $publicationLookup;
     }
 
     /**
@@ -65,7 +72,7 @@ class RedeployCommand
      * ## OPTIONS
      *
      * <id>
-     * : Id of the publication.
+     * : Id of the publication, or "latest" for the live publication.
      *
      * [--[no-]force]
      * : Whether or not to force publishing, even if another publication is in progress.
@@ -80,7 +87,8 @@ class RedeployCommand
      *
      * ## EXAMPLES
      *
-     *     wp staatic redeploy abc-def-123
+     *     wp staatic publication redeploy abc-def-123
+     *     wp staatic publication redeploy latest
      *
      * @when after_wp_load
      */
@@ -105,7 +113,7 @@ class RedeployCommand
                 WP_CLI::error(__('Unable to publish; another publication is pending', 'staatic'));
             }
         }
-        if (!$publication = $this->publicationRepository->find($publicationId)) {
+        if (!$publication = $this->publicationLookup->find($publicationId)) {
             WP_CLI::error(sprintf(
                 /* translators: 1: Publication identifier. */
                 __('Unable to find source publication "%1$s"', 'staatic'),

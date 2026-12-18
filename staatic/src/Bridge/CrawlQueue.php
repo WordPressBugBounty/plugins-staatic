@@ -398,7 +398,7 @@ final class CrawlQueue implements CrawlQueueInterface, LoggerAwareInterface
                     // Not chained to $exception: a failure is shown by its first exception, which
                     // would then be the database error instead of this advice (it quotes it).
                     throw new RuntimeException(sprintf(
-                        'The Staatic database could not be upgraded for this version (%s). Open the WordPress admin or run "wp staatic migrate", then start the publication again.',
+                        'The Staatic database could not be upgraded for this version (%s). Open the WordPress admin or run "wp staatic migration run", then start the publication again.',
                         $exception->getMessage()
                     ));
                 }

@@ -2028,8 +2028,8 @@ msgid "Publication Task Timeout"
 msgstr "Publicatietaak time-out"
 
 #: src/Setting/Advanced/BackgroundProcessTimeout.php:26
-msgid "The number of seconds before publication tasks triggered from WP-Admin timeout.<br>Only change this value to troubleshoot publication issues. Alternatively use the <code>staatic publish</code> WP-CLI command."
-msgstr "Het aantal seconden voordat een publicatietaak voortkomend uit WP-Admin onderbroken wordt.<br>Pas deze waarde alleen aan om problemen met publicaties op te lossen. Gebruik als alternatief het <code>staatic publish</code> WP-CLI commando."
+msgid "The number of seconds before publication tasks triggered from WP-Admin timeout.<br>Only change this value to troubleshoot publication issues. Alternatively use the <code>staatic publication publish</code> WP-CLI command."
+msgstr "Het aantal seconden voordat een publicatietaak voortkomend uit WP-Admin onderbroken wordt.<br>Pas deze waarde alleen aan om problemen met publicaties op te lossen. Gebruik als alternatief het <code>staatic publication publish</code> WP-CLI commando."
 
 #: src/Setting/Advanced/CrawlerDomParserSetting.php:36
 msgid "This determines which HTML DOM parser is used while transforming your site.<br>If you are experiencing issues with the generated static HTML, you can try a different parser."

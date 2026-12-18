@@ -9,6 +9,7 @@ use Staatic\Vendor\Psr\Log\LoggerAwareTrait;
 use Staatic\Vendor\Psr\Log\NullLogger;
 use Staatic\Framework\Resource;
 use Staatic\Framework\Result;
+use Staatic\Framework\Util\MimeTypes;
 final class MetaRedirectTransformer implements TransformerInterface, LoggerAwareInterface
 {
     use LoggerAwareTrait;
@@ -26,7 +27,7 @@ final class MetaRedirectTransformer implements TransformerInterface, LoggerAware
      */
     public function supports($result): bool
     {
-        return $result->redirectUrl() && $result->mimeType() === 'text/html';
+        return $result->redirectUrl() !== null && MimeTypes::isHtmlPath($result->url()->getPath());
     }
     /**
      * @param Result $result
@@ -35,10 +36,6 @@ final class MetaRedirectTransformer implements TransformerInterface, LoggerAware
     public function transform($result, $resource): void
     {
         $this->logger->info("Applying meta redirect transformation on '{$result->url()}'");
-        if ($resource->size() > 0) {
-            $this->logger->debug("Skipping '{$result->url()}' due to existing content");
-            return;
-        }
         $replacedContent = $this->replacedContent((string) $resource->content(), $result->redirectUrl());
         $resource->replace(Utils::streamFor($replacedContent));
         $result->syncResource($resource);

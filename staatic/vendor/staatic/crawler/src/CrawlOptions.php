@@ -63,6 +63,10 @@ final class CrawlOptions
      */
     private $extendedUrlContext = \false;
     /**
+     * @var mixed[]
+     */
+    private $canonicalExcludeUrls = [];
+    /**
      * @var HtmlUrlExtractorMapping
      */
     private $htmlUrlExtractorMapping;
@@ -102,6 +106,9 @@ final class CrawlOptions
         }
         if (isset($options['extendedUrlContext'])) {
             $this->setExtendedUrlContext($options['extendedUrlContext']);
+        }
+        if (isset($options['canonicalExcludeUrls'])) {
+            $this->setCanonicalExcludeUrls($options['canonicalExcludeUrls']);
         }
         $this->setHtmlUrlExtractorMapping($options['htmlUrlExtractorMapping'] ?? new HtmlUrlExtractorMapping());
     }
@@ -224,6 +231,15 @@ final class CrawlOptions
     public function extendedUrlContext(): bool
     {
         return $this->extendedUrlContext;
+    }
+    public function setCanonicalExcludeUrls(array $canonicalExcludeUrls): self
+    {
+        $this->canonicalExcludeUrls = array_values($canonicalExcludeUrls);
+        return $this;
+    }
+    public function canonicalExcludeUrls(): array
+    {
+        return $this->canonicalExcludeUrls;
     }
     public function setHtmlUrlExtractorMapping(HtmlUrlExtractorMapping $mapping): self
     {

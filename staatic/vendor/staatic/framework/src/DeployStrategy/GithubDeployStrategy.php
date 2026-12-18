@@ -141,8 +141,14 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
         $this->loggerContext = ['deploymentId' => $deployment->id()];
         $localFileHashes = [];
         $localFileResultIds = [];
+        $redirectFiles = new RedirectFiles();
+        $leftOutResultIds = [];
         $results = $this->resultRepository->findByBuildIdPendingDeployment($deployment->buildId(), $deployment->id());
         foreach ($results as $result) {
+            if ($redirectFiles->leavesOut($result)) {
+                $leftOutResultIds[] = $result->id();
+                continue;
+            }
             try {
                 $filePath = $this->determineFilePath($result->url()->getPath());
             } catch (UnsafePathException $e) {
@@ -190,6 +196,9 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
         }
         if ($diff['delete'] !== []) {
             foreach ($this->resultRepository->findByBuildId($deployment->buildId()) as $result) {
+                if (!RedirectFiles::isWritten($result)) {
+                    continue;
+                }
                 try {
                     $filePath = $this->determineFilePath($result->url()->getPath());
                 } catch (UnsafePathException $e) {
@@ -202,8 +211,8 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
             }
         }
         $resultIds = [];
-        foreach ($diff['keep'] as $filePath => $hash) {
-            $resultIds[] = $localFileResultIds[$filePath];
+        foreach (array_merge(array_values(array_intersect_key($localFileResultIds, $diff['keep'])), $leftOutResultIds) as $resultId) {
+            $resultIds[] = $resultId;
             if (count($resultIds) >= 100) {
                 $this->resultRepository->markManyDeployed($deployment->id(), $resultIds);
                 $resultIds = [];
@@ -212,6 +221,7 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
         if (count($resultIds)) {
             $this->resultRepository->markManyDeployed($deployment->id(), $resultIds);
         }
+        $redirectFiles->log($this->logger, $this->loggerContext);
         $this->logger->info(sprintf('Deployment initiated (unmodified files: %d, modified files: "%s", removed files: "%s")', count($diff['keep']), implode('", "', array_keys($diff['upload'])), implode('", "', array_keys($diff['delete']))), $this->loggerContext);
         if (empty($diff['upload']) && empty($diff['upload']) && empty($diff['delete'])) {
             return [];
@@ -387,7 +397,7 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
         if ($status === 429) {
             return 'rateLimit';
         }
-        if ($status === 403 && ($response->hasHeader('Retry-After') || trim($response->getHeaderLine('X-RateLimit-Remaining')) === '0')) {
+        if ($status === 403 && ($response->hasHeader('Retry-After') || trim($response->getHeaderLine('X-RateLimit-Remaining')) === '0' || $response->getBody()->isSeekable() && preg_match('~secondary[ -]rate[ -]limit~i', (string) $response->getBody()))) {
             return 'rateLimit';
         }
         return in_array($status, [500, 502, 503, 504], \true) ? 'temporary' : 'refused';
@@ -421,13 +431,31 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
             return $this->truncate($exception->getMessage(), 300);
         }
         $description = trim(sprintf('HTTP %d %s', $response->getStatusCode(), $response->getReasonPhrase()));
-        $body = (string) $response->getBody();
-        $json = json_decode($body, \true);
-        $message = is_array($json) && is_string($json['message'] ?? null) ? $json['message'] : trim($body);
-        if ($message !== '') {
-            $description .= ': ' . preg_replace('~\s+~', ' ', $message);
-        }
+        $message = $this->githubMessage($response);
+        $description .= $message !== null ? ': ' . preg_replace('~\s+~', ' ', $message) : $this->describeAnswerOrigin($response);
         return $this->truncate($description, 300);
+    }
+    private function githubMessage(ResponseInterface $response): ?string
+    {
+        $json = json_decode((string) $response->getBody(), \true);
+        return is_array($json) && is_string($json['message'] ?? null) && trim($json['message']) !== '' ? $json['message'] : null;
+    }
+    private function describeAnswerOrigin(ResponseInterface $response): string
+    {
+        $body = (string) $response->getBody();
+        $excerpt = $this->cleanText(strip_tags($body), 80);
+        if (trim($body) !== '' && (stripos($response->getHeaderLine('Content-Type'), 'text/html') !== \false || preg_match('~^\s*<(!doctype|html)~i', $body))) {
+            $title = preg_match('~<title[^>]*>(.*?)</title>~is', $body, $match) ? $this->cleanText(html_entity_decode(strip_tags($match[1]), \ENT_QUOTES | \ENT_HTML5, 'UTF-8'), 80) : '';
+            $excerpt = 'an HTML page instead of an API answer' . ($title !== '' ? ": \"{$title}\"" : '');
+        }
+        $requestId = $this->cleanText($response->getHeaderLine('X-GitHub-Request-Id'), 80);
+        $server = $this->cleanText($response->getHeaderLine('Server'), 60);
+        return sprintf('%s (%s; %s)', $excerpt !== '' ? ': ' . $excerpt : ', empty body', $requestId !== '' ? 'x-github-request-id: ' . $requestId : 'no x-github-request-id, which GitHub sends with every answer: something in between may have answered', $server !== '' ? 'Server: ' . $server : 'no Server header');
+    }
+    private function cleanText(string $text, int $length): string
+    {
+        $text = (string) preg_replace('~[\p{Cc}\s]+~u', ' ', $this->toUtf8($text));
+        return $this->truncate(trim($text), $length);
     }
     private function truncate(string $text, int $length): string
     {
@@ -575,7 +603,7 @@ final class GithubDeployStrategy implements ConfirmingDeployStrategyInterface, L
     private function finishFailure(string $what, RequestException $exception, int $numFiles): RuntimeException
     {
         $response = $exception->getResponse();
-        $reason = $response !== null ? trim(sprintf('HTTP %d %s', $response->getStatusCode(), $response->getReasonPhrase())) . (($message = $this->responseMessage($response)) !== '' ? ': ' . $message : '') : $exception->getMessage();
+        $reason = $response !== null ? trim(sprintf('HTTP %d %s', $response->getStatusCode(), $response->getReasonPhrase())) . ($this->githubMessage($response) !== null ? ': ' . $this->responseMessage($response) : $this->describeAnswerOrigin($response)) : $exception->getMessage();
         return new RuntimeException(sprintf('%s (%s). This publication changes %d %s on GitHub; the branch was not changed. Start the publication again; if it keeps failing for a very large change, publish to a local directory and push it with git.', $what, rtrim($this->toUtf8($reason), '.'), $numFiles, $numFiles === 1 ? 'file' : 'files'), 0, $exception);
     }
     private function responseMessage(ResponseInterface $response): string

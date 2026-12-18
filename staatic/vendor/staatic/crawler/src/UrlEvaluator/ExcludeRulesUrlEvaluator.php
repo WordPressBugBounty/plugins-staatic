@@ -67,7 +67,29 @@ final class ExcludeRulesUrlEvaluator implements UrlEvaluatorInterface
     public function shouldCrawl($resolvedUrl, $context = []): bool
     {
         $pathRelativeReference = (string) $this->normalizedPathRelativeReference($resolvedUrl);
-        return !$this->matchesExcludeRule($pathRelativeReference);
+        if ($this->matchesExcludeRule($pathRelativeReference)) {
+            return \false;
+        }
+        if (self::isPublishedAsIs($resolvedUrl)) {
+            return \true;
+        }
+        return !$this->matchesExcludeRule((string) $this->publishedPathReference($resolvedUrl));
+    }
+    private static function isPublishedAsIs(UriInterface $url): bool
+    {
+        return $url->getQuery() === '' && $url->getFragment() === '' && strpos($url->getPath(), '%') === false && strpos($url->getPath(), '//') === false && !self::needsTrailingSlash($url->getPath());
+    }
+    private static function needsTrailingSlash(string $path): bool
+    {
+        return substr($path, -1) !== '/' && strpos((string) strrchr($path, '/'), '.') === false;
+    }
+    private function publishedPathReference(UriInterface $url): UriInterface
+    {
+        $path = '/' . ltrim((string) preg_replace('~/+~', '/', rawurldecode($url->getPath())), '/');
+        if (self::needsTrailingSlash($path)) {
+            $path .= '/';
+        }
+        return $this->normalizedPathRelativeReference((new Uri())->withPath($path));
     }
     private function normalizedPathRelativeReference(UriInterface $url): UriInterface
     {

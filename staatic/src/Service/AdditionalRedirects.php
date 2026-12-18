@@ -89,7 +89,7 @@ class AdditionalRedirects
                 $errors->add('invalid_additional_redirect', sprintf(
                     /* translators: 1: Redirect origin, 2: HTTP status code. */
                     __('Redirect "%1$s" has an invalid HTTP status code: "%2$s".', 'staatic'),
-                    $origin,
+                    esc_html($origin),
                     esc_html($statusCode)
                 ));
                 $newValue[] = "# {$line}";

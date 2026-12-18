@@ -86,8 +86,7 @@ final class CrawlProfileFactory
     private function createUrlEvaluator(UriInterface $baseUrl): UrlEvaluatorInterface
     {
         $evaluators = [new InternalUrlEvaluator($baseUrl)];
-        $excludeUrls = ExcludeUrls::resolve($this->excludeUrls->value(), ($this->siteUrlProvider)());
-        $excludeUrls = $this->addBaseExcludeUrls($excludeUrls);
+        $excludeUrls = $this->addBaseExcludeUrls($this->settingExcludeUrls());
         $excludeUrls = apply_filters('staatic_exclude_urls', $excludeUrls, $baseUrl);
         if (count($excludeUrls)) {
             $evaluators[] = new ExcludeRulesUrlEvaluator($excludeUrls);
@@ -110,6 +109,12 @@ final class CrawlProfileFactory
         }
 
         return count($evaluators) > 1 ? new ChainUrlEvaluator($evaluators) : $evaluators[0];
+    }
+
+    /** Without the built-in rules and the staatic_exclude_urls filter. */
+    public function settingExcludeUrls(): array
+    {
+        return ExcludeUrls::resolve($this->excludeUrls->value(), ($this->siteUrlProvider)());
     }
 
     private function addBaseExcludeUrls(array $excludeUrls): array

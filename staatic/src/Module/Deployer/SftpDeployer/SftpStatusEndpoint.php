@@ -9,15 +9,27 @@ use Staatic\Vendor\phpseclib3\Crypt\PublicKeyLoader;
 use Staatic\Vendor\phpseclib3\Exception\UnsupportedAlgorithmException;
 use Staatic\Vendor\phpseclib3\Exception\UnsupportedCurveException;
 use Staatic\Vendor\phpseclib3\Net\SFTP;
+use Staatic\Framework\DeployStrategy\SftpHostKeyChangedException;
+use Staatic\Framework\DeployStrategy\SftpHostKeyVerifier;
 use Staatic\WordPress\Module\ModuleInterface;
 use WP_Error;
 use WP_REST_Request;
 
 final class SftpStatusEndpoint implements ModuleInterface
 {
+    /**
+     * @var SftpHostKeyStore
+     */
+    private $hostKeyStore;
+
     public const REST_NAMESPACE = 'staatic-sftp/v1';
 
     public const ENDPOINT = '/sftp-status';
+
+    public function __construct(SftpHostKeyStore $hostKeyStore)
+    {
+        $this->hostKeyStore = $hostKeyStore;
+    }
 
     public function hooks(): void
     {
@@ -73,10 +85,14 @@ final class SftpStatusEndpoint implements ModuleInterface
             'message' => null,
             'detail' => null
         ];
+        $verifier = $this->hostKeyStore->verifier();
 
         try {
             $sftp = new SFTP($host, $port);
-            if (!$sftp->login(
+            if (!$verifier->login(
+                $sftp,
+                $host,
+                $port,
                 $username,
                 $sshKey ? PublicKeyLoader::load($sshKey, $sshKeyPassword ?: \false) : $password
             )) {
@@ -88,12 +104,24 @@ final class SftpStatusEndpoint implements ModuleInterface
                 __('Connection established (entry directory: "%s").', 'staatic'),
                 esc_html($sftp->pwd())
             );
+        } catch (SftpHostKeyChangedException $e) {
+            $result['message'] = __('The host key of the SFTP server has changed, so Staatic did not log in.', 'staatic');
+            $result['detail'] = $e->getMessage();
+
+            return $result;
         } catch (SftpLoginException|UnsupportedCurveException|UnsupportedAlgorithmException $e) {
             $result['message'] = __('Unable to authenticate with the provided credentials.', 'staatic');
             $result['detail'] = $e->getMessage();
         } catch (Exception $e) {
             $result['message'] = __('Unable to connect; please try again later.', 'staatic');
             $result['detail'] = $e->getMessage();
+        }
+        if (($key = $verifier->presentedKey()) !== null) {
+            $result['detail'] = trim(($result['detail'] ?? '') . ' ' . sprintf(
+                /* translators: 1: Fingerprint and type of the host key. */
+                __('Host key: %1$s.', 'staatic'),
+                SftpHostKeyVerifier::describe($key)
+            ));
         }
 
         return $result;

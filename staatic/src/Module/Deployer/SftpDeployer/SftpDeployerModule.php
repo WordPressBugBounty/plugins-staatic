@@ -7,6 +7,7 @@ namespace Staatic\WordPress\Module\Deployer\SftpDeployer;
 use Staatic\Vendor\Symfony\Component\DependencyInjection\ServiceLocator;
 use Staatic\Framework\DeployStrategy\DeployStrategyInterface;
 use Staatic\Framework\Transformer\MetaRedirectTransformer;
+use Staatic\WordPress\Module\Admin\Page\SettingsPage;
 use Staatic\WordPress\Module\ModuleInterface;
 use Staatic\WordPress\Publication\Publication;
 use Staatic\WordPress\Service\Settings;
@@ -28,17 +29,26 @@ final class SftpDeployerModule implements ModuleInterface
      */
     private $deployStrategyFactory;
 
+    /**
+     * @var SftpHostKeyStore
+     */
+    private $hostKeyStore;
+
     public const DEPLOYMENT_METHOD_NAME = 'sftp';
+
+    public const FORGET_HOST_KEY_ACTION = 'staatic_sftp_forget_host_key';
 
     public function __construct(
         Settings $settings,
         ServiceLocator $settingLocator,
-        SftpDeployStrategyFactory $deployStrategyFactory
+        SftpDeployStrategyFactory $deployStrategyFactory,
+        SftpHostKeyStore $hostKeyStore
     )
     {
         $this->settings = $settings;
         $this->settingLocator = $settingLocator;
         $this->deployStrategyFactory = $deployStrategyFactory;
+        $this->hostKeyStore = $hostKeyStore;
     }
 
     public function hooks(): void
@@ -49,6 +59,26 @@ final class SftpDeployerModule implements ModuleInterface
             return;
         }
         add_filter('staatic_deployment_methods', [$this, 'registerDeploymentMethod']);
+        add_action('admin_post_' . self::FORGET_HOST_KEY_ACTION, [$this, 'forgetHostKey']);
+    }
+
+    public static function forgetHostKeyUrl(): string
+    {
+        return wp_nonce_url(
+            admin_url('admin-post.php?action=' . self::FORGET_HOST_KEY_ACTION),
+            self::FORGET_HOST_KEY_ACTION
+        );
+    }
+
+    public function forgetHostKey(): void
+    {
+        if (!current_user_can('staatic_manage_settings')) {
+            wp_die(__('Sorry, you are not allowed to forget the stored host key.', 'staatic'), 403);
+        }
+        check_admin_referer(self::FORGET_HOST_KEY_ACTION);
+        $this->hostKeyStore->forget();
+        wp_redirect(admin_url(sprintf('admin.php?page=%s&group=staatic-deployment', SettingsPage::PAGE_SLUG)));
+        exit;
     }
 
     public function registerSettings(): void

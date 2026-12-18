@@ -133,10 +133,19 @@ final class PublicationManager implements PublicationManagerInterface
      */
     public function claimPublication($publication): bool
     {
-        if ($this->isPublicationInProgress()) {
+        // Compare-and-set, as clearCurrentPublication(): two triggers cannot both claim.
+        $option = 'staatic_current_publication_id';
+        $claimed = $this->wpdb->update($this->wpdb->prefix . 'options', [
+            'option_value' => $publication->id()
+        ], [
+            'option_name' => $option,
+            'option_value' => ''
+        ]);
+        if ($claimed !== 1) {
             return \false;
         }
-        update_option('staatic_current_publication_id', $publication->id());
+        wp_cache_delete($option, 'options');
+        wp_cache_delete('alloptions', 'options');
         update_option('staatic_latest_publication_id', $publication->id());
 
         return \true;

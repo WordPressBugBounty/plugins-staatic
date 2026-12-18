@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-12T07:26:34+00:00\n"
+"POT-Creation-Date: 2026-12-18T13:58:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: staatic\n"
@@ -473,6 +473,7 @@ msgstr ""
 
 #. translators: 1: Publication identifier.
 #: src/Cli/DeleteCommand.php:37
+#: src/Cli/PublicationCommand.php:106
 #, php-format
 msgid "Unable to find publication \"%1$s\""
 msgstr ""
@@ -483,30 +484,34 @@ msgstr ""
 msgid "Publication \"%1$s\" is still current"
 msgstr ""
 
+#: src/Cli/ForgetSftpHostKeyCommand.php:32
+msgid "Forgot the stored SFTP host key; the next connection stores the server's current key."
+msgstr ""
+
 #: src/Cli/PublishCommand.php:77
 #: src/Module/Admin/Page/PublishPage.php:78
 #: src/Module/Admin/Page/PublishSubsetPage.php:55
-#: src/Publication/PublicationManager.php:138
+#: src/Publication/PublicationManager.php:147
 msgid "The configured deployment method does not support preview publications."
 msgstr ""
 
 #: src/Cli/PublishCommand.php:93
-#: src/Cli/RedeployCommand.php:75
+#: src/Cli/RedeployCommand.php:77
 msgid "Unable to publish; another publication is pending"
 msgstr ""
 
 #: src/Cli/PublishCommand.php:121
-#: src/Cli/RedeployCommand.php:107
+#: src/Cli/RedeployCommand.php:109
 msgid "Unable to claim publication; another publication is pending"
 msgstr ""
 
 #: src/Cli/PublishesFromCli.php:22
-#: src/Publication/BackgroundPublisher.php:80
+#: src/Publication/BackgroundPublisher.php:83
 msgid "Starting publication"
 msgstr ""
 
 #: src/Cli/PublishesFromCli.php:48
-#: src/Publication/BackgroundPublisher.php:354
+#: src/Publication/BackgroundPublisher.php:357
 msgid "The publication process took too long and was canceled."
 msgstr ""
 
@@ -519,7 +524,7 @@ msgid "Deploying..."
 msgstr ""
 
 #: src/Cli/PublishesFromCli.php:139
-#: src/Publication/BackgroundPublisher.php:446
+#: src/Publication/BackgroundPublisher.php:449
 msgid "Finished publication"
 msgstr ""
 
@@ -531,7 +536,7 @@ msgstr ""
 
 #. translators: 1: Publication task.
 #: src/Cli/PublishesFromCli.php:176
-#: src/Publication/BackgroundPublisher.php:507
+#: src/Publication/BackgroundPublisher.php:510
 #, php-format
 msgid "Publication failed during %1$s task"
 msgstr ""
@@ -551,19 +556,19 @@ msgid "Publication was canceled"
 msgstr ""
 
 #. translators: 1: Publication identifier.
-#: src/Cli/RedeployCommand.php:83
+#: src/Cli/RedeployCommand.php:85
 #, php-format
 msgid "Unable to find source publication \"%1$s\""
 msgstr ""
 
 #. translators: 1: Publication identifier.
-#: src/Cli/RedeployCommand.php:91
+#: src/Cli/RedeployCommand.php:93
 #, php-format
 msgid "Source publication \"%1$s\" has not finished crawling"
 msgstr ""
 
 #. translators: 1: Publication identifier.
-#: src/Cli/RedeployCommand.php:99
+#: src/Cli/RedeployCommand.php:101
 #, php-format
 msgid "Source publication \"%1$s\" stopped before its results were merged with those of the active publication, so it cannot be deployed again. Publish the site again instead."
 msgstr ""
@@ -1196,7 +1201,7 @@ msgstr ""
 #: src/Module/Deployer/FilesystemDeployer/RetainPathsSetting.php:55
 #: src/Module/Deployer/GithubDeployer/RetainPathsSetting.php:65
 #: src/Module/Deployer/S3Deployer/RetainPathsSetting.php:55
-#: src/Setting/Build/AdditionalPathsSetting.php:81
+#: src/Setting/Build/AdditionalPathsSetting.php:79
 #: src/Setting/Build/AdditionalRedirectsSetting.php:59
 #: src/Setting/Build/AdditionalUrlsSetting.php:78
 #: src/Setting/Build/ExcludeUrlsSetting.php:70
@@ -1215,17 +1220,22 @@ msgstr ""
 msgid "This makes sure every upload is available and greatly improves build time as well."
 msgstr ""
 
-#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:22
+#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:23
 #: src/Module/Deployer/SftpDeployer/TargetDirectorySetting.php:21
 msgid "Target Directory"
 msgstr ""
 
-#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:27
+#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:29
 msgid "The path to the directory on the filesystem where the static version of your site is deployed."
 msgstr ""
 
+#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:30
+#: src/Setting/Advanced/WorkDirectorySetting.php:30
+msgid "On a multisite network, you can only choose a directory inside this site's uploads folder."
+msgstr ""
+
 #. translators: 1: Supplied target directory, 2: WordPress directory.
-#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:49
+#: src/Module/Deployer/FilesystemDeployer/TargetDirectorySetting.php:53
 #, php-format
 msgid "The chosen target directory (\"%1$s\") is at the same level or above the WordPress installation directory (\"%2$s\"). Publishing here risks overwriting your WordPress files and potentially other critical data. To ensure the safety of your WordPress installation and related content, please select a different target directory for publishing your static site."
 msgstr ""
@@ -1265,7 +1275,7 @@ msgstr ""
 
 #: src/Module/Deployer/GithubDeployer/GithubStatusEndpoint.php:48
 #: src/Module/Deployer/NetlifyDeployer/NetlifyStatusEndpoint.php:46
-#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:46
+#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:53
 #: src/Module/Rest/PublicationLogsEndpoint.php:51
 #: src/Module/Rest/PublicationStatusEndpoint.php:52
 msgid "Invalid request"
@@ -1279,13 +1289,13 @@ msgstr ""
 
 #: src/Module/Deployer/GithubDeployer/GithubStatusEndpoint.php:91
 #: src/Module/Deployer/NetlifyDeployer/NetlifyStatusEndpoint.php:117
-#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:99
+#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:116
 msgid "Unable to authenticate with the provided credentials."
 msgstr ""
 
 #: src/Module/Deployer/GithubDeployer/GithubStatusEndpoint.php:94
 #: src/Module/Deployer/NetlifyDeployer/NetlifyStatusEndpoint.php:120
-#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:102
+#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:119
 msgid "Unable to connect; please try again later."
 msgstr ""
 
@@ -1483,15 +1493,39 @@ msgstr ""
 msgid "The SFTP server's port number."
 msgstr ""
 
-#: src/Module/Deployer/SftpDeployer/SftpDeployerModule.php:66
-#: src/Module/Deployer/SftpDeployer/SftpSetting.php:28
+#: src/Module/Deployer/SftpDeployer/SftpDeployerModule.php:52
+msgid "Sorry, you are not allowed to forget the stored host key."
+msgstr ""
+
+#: src/Module/Deployer/SftpDeployer/SftpDeployerModule.php:93
+#: src/Module/Deployer/SftpDeployer/SftpSetting.php:30
 msgid "SFTP Server"
 msgstr ""
 
+#. translators: 1: Fingerprint and type of the host key.
+#: src/Module/Deployer/SftpDeployer/SftpSetting.php:49
+#, php-format
+msgid "Stored host key: %1$s."
+msgstr ""
+
+#: src/Module/Deployer/SftpDeployer/SftpSetting.php:53
+msgid "Forget stored host key"
+msgstr ""
+
 #. translators: 1: Current working directory.
-#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:95
+#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:107
 #, php-format
 msgid "Connection established (entry directory: \"%s\")."
+msgstr ""
+
+#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:111
+msgid "The host key of the SFTP server has changed, so Staatic did not log in."
+msgstr ""
+
+#. translators: 1: Fingerprint and type of the host key.
+#: src/Module/Deployer/SftpDeployer/SftpStatusEndpoint.php:126
+#, php-format
+msgid "Host key: %1$s."
 msgstr ""
 
 #: src/Module/Deployer/SftpDeployer/SshKeyPasswordSetting.php:27
@@ -1593,49 +1627,73 @@ msgstr ""
 msgid "Advanced"
 msgstr ""
 
+#: src/Module/Rest/PublicationsEndpoint.php:56
+msgid "Send the request body as JSON with the header Content-Type: application/json."
+msgstr ""
+
+#: src/Module/Rest/PublicationsEndpoint.php:69
+msgid "The request contains parameters this endpoint does not accept."
+msgstr ""
+
+#: src/Module/Rest/PublicationsEndpoint.php:81
+msgid "Publishing changes only needs Staatic Premium with an active subscription."
+msgstr ""
+
+#: src/Module/Rest/PublicationsEndpoint.php:82
+msgid "This publication type is not available."
+msgstr ""
+
+#: src/Module/Rest/PublicationsEndpoint.php:122
+msgid "The publication could not be started. Please try again."
+msgstr ""
+
+#: src/Module/Rest/PublicationsEndpoint.php:131
+msgid "Another publication is in progress."
+msgstr ""
+
 #. translators: %s: Publication ID.
-#: src/Publication/BackgroundPublisher.php:72
+#: src/Publication/BackgroundPublisher.php:75
 #, php-format
 msgid "Ignoring publication #%s; publication already started"
 msgstr ""
 
-#: src/Publication/BackgroundPublisher.php:133
+#: src/Publication/BackgroundPublisher.php:136
 msgid "Cannot cancel publication; publication has already finished"
 msgstr ""
 
-#: src/Publication/BackgroundPublisher.php:139
+#: src/Publication/BackgroundPublisher.php:142
 msgid "Canceling publication"
 msgstr ""
 
-#: src/Publication/BackgroundPublisher.php:252
+#: src/Publication/BackgroundPublisher.php:255
 msgid "Could not acquire a database lock for the background publisher. Using the timed process lock for this pass."
 msgstr ""
 
 #. translators: %s: Publication task.
-#: src/Publication/BackgroundPublisher.php:315
+#: src/Publication/BackgroundPublisher.php:318
 #, php-format
 msgid "Current publication is unknown during task %s"
 msgstr ""
 
 #. translators: %s: Publication ID, %2$s: Publication task.
-#: src/Publication/BackgroundPublisher.php:337
+#: src/Publication/BackgroundPublisher.php:340
 #, php-format
 msgid "Unable to find publication #%1$s for task %2$s"
 msgstr ""
 
 #. translators: %s: Publication ID, %2$s: Publication task.
-#: src/Publication/BackgroundPublisher.php:348
+#: src/Publication/BackgroundPublisher.php:351
 #, php-format
 msgid "Using publication task timeout value of %d seconds"
 msgstr ""
 
 #. translators: %s: Publication task.
-#: src/Publication/BackgroundPublisher.php:372
+#: src/Publication/BackgroundPublisher.php:375
 #, php-format
 msgid "The %s task was started again after the previous attempt ended unexpectedly (a fatal error, out of memory, or a timeout); check the PHP error log for the cause. If the log shows the task ran out of time, raising \"Publication Task Timeout\" under Staatic > Settings > Advanced may help."
 msgstr ""
 
-#: src/Publication/BackgroundPublisher.php:459
+#: src/Publication/BackgroundPublisher.php:462
 msgid "The background publisher lost its database lock. Stopping this pass."
 msgstr ""
 
@@ -1657,7 +1715,7 @@ msgstr ""
 msgid "Marking publication #%s as failed (no longer running)"
 msgstr ""
 
-#: src/Publication/PublicationManager.php:147
+#: src/Publication/PublicationManager.php:156
 msgid "Please add one or more URLs or paths."
 msgstr ""
 
@@ -1744,19 +1802,25 @@ msgid "Deployment has not been configured correctly: %s"
 msgstr ""
 
 #. translators: 1: Additional path.
-#: src/Service/AdditionalPaths.php:43
+#: src/Service/AdditionalPaths.php:49
 #, php-format
 msgid "Path \"%1$s\" is not readable."
 msgstr ""
 
 #. translators: 1: Additional path.
-#: src/Service/AdditionalPaths.php:55
+#: src/Service/AdditionalPaths.php:61
 #, php-format
 msgid "Path \"%1$s\" is the WordPress installation directory."
 msgstr ""
 
 #. translators: 1: Additional path.
-#: src/Service/AdditionalPaths.php:73
+#: src/Service/AdditionalPaths.php:72
+#, php-format
+msgid "Path \"%1$s\" is not part of this site's own uploads; on a multisite network, only a network administrator can add it."
+msgstr ""
+
+#. translators: 1: Additional path.
+#: src/Service/AdditionalPaths.php:90
 #, php-format
 msgid "Path \"%1$s\" is not convertible to a URL path."
 msgstr ""
@@ -2103,7 +2167,7 @@ msgid "Publication Task Timeout"
 msgstr ""
 
 #: src/Setting/Advanced/BackgroundProcessTimeout.php:26
-msgid "The number of seconds before publication tasks triggered from WP-Admin timeout.<br>Only change this value to troubleshoot publication issues. Alternatively use the <code>staatic publish</code> WP-CLI command."
+msgid "The number of seconds before publication tasks triggered from WP-Admin timeout.<br>Only change this value to troubleshoot publication issues. Alternatively use the <code>staatic publication publish</code> WP-CLI command."
 msgstr ""
 
 #: src/Setting/Advanced/CrawlerDomParserSetting.php:36
@@ -2204,14 +2268,28 @@ msgstr ""
 msgid "No logging"
 msgstr ""
 
-#: src/Setting/Advanced/OverrideSiteUrlSetting.php:21
+#: src/Setting/Advanced/OverrideSiteUrlSetting.php:24
 msgid "Custom Origin URL"
 msgstr ""
 
 #. translators: 1: The default origin URL.
-#: src/Setting/Advanced/OverrideSiteUrlSetting.php:28
+#: src/Setting/Advanced/OverrideSiteUrlSetting.php:31
 #, php-format
 msgid "Optionally specify a custom URL for your dynamic WordPress site.<br>If left blank, <code>%s</code> will be used as the default URL."
+msgstr ""
+
+#: src/Setting/Advanced/OverrideSiteUrlSetting.php:33
+msgid "On a multisite network, only a network administrator can change the Custom Origin URL."
+msgstr ""
+
+#. translators: %s: Supplied Custom Origin URL.
+#: src/Setting/Advanced/OverrideSiteUrlSetting.php:43
+#, php-format
+msgid "The Custom Origin URL \"%s\" is not a valid URL and was not saved. Enter a full URL that starts with http:// or https://, such as https://example.com."
+msgstr ""
+
+#: src/Setting/Advanced/OverrideSiteUrlSetting.php:57
+msgid "Only a network administrator can change the Custom Origin URL on a multisite network."
 msgstr ""
 
 #: src/Setting/Advanced/PageNotFoundPathSetting.php:27
@@ -2304,22 +2382,26 @@ msgstr ""
 msgid "This will delete all plugin's settings when uninstalling the plugin."
 msgstr ""
 
-#: src/Setting/Advanced/WorkDirectorySetting.php:22
+#: src/Setting/Advanced/WorkDirectorySetting.php:23
 msgid "Work Directory"
 msgstr ""
 
-#: src/Setting/Advanced/WorkDirectorySetting.php:27
+#: src/Setting/Advanced/WorkDirectorySetting.php:29
 msgid "Temporary files created during publications are stored in this directory."
 msgstr ""
 
-#: src/Setting/Build/AdditionalPathsSetting.php:25
+#: src/Setting/Build/AdditionalPathsSetting.php:26
 msgid "Additional Paths"
 msgstr ""
 
 #. translators: %s: Example additional paths.
-#: src/Setting/Build/AdditionalPathsSetting.php:32
+#: src/Setting/Build/AdditionalPathsSetting.php:33
 #, php-format
 msgid "Optionally add (filesystem) paths that need to be included in the build.<br>%s"
+msgstr ""
+
+#: src/Setting/Build/AdditionalPathsSetting.php:37
+msgid "On a multisite network, you can only add paths inside this site's uploads folder or inside the theme, plugin and wp-includes folders."
 msgstr ""
 
 #: src/Setting/Build/AdditionalRedirectsSetting.php:23
@@ -2381,6 +2463,12 @@ msgstr ""
 
 #: src/Setting/Deployment/DeploymentMethodSetting.php:41
 msgid "Choose where and how you want to publish the static version of your site."
+msgstr ""
+
+#. translators: %s: Setting label.
+#: src/Util/SitePaths.php:145
+#, php-format
+msgid "%s was not changed: on a multisite network, only a network administrator can choose a directory that is not part of this site's own uploads."
 msgstr ""
 
 #: assets/admin.js:1

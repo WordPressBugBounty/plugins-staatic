@@ -1,7 +1,7 @@
 === Staatic - Static Site Generator for WordPress ===
 Contributors: staatic
 Tags: performance, seo, security, static, speed
-Stable tag: 1.16.0
+Stable tag: 1.16.1
 Tested up to: 7.2
 Requires at least: 5.0
 Requires PHP: 7.1
@@ -121,6 +121,32 @@ For commercial support, Staatic Premium, or Staatic Cloud questions, you can als
 
 == Changelog ==
 
+= 1.16.1 =
+
+Release date: December 18th, 2026.
+
+**Features**
+
+* Adds a REST API endpoint to start a publication from another system.
+* Adds WP-CLI commands to list and inspect publications and to show the plugin and migration status.
+
+**Improvements**
+
+* Groups the WP-CLI commands under `wp staatic publication` and `wp staatic migration`; the old names keep working.
+* Logs more detail when GitHub refuses a deployment.
+
+**Bug Fixes**
+
+* Checks the host key of the SFTP server before logging in. Thanks to kta1kri for the report.
+* Restricts the directories and the Custom Origin URL a site administrator can choose on a multisite network. Thanks to kta1kri for the report.
+* Leaves other sites' uploads out of the main site's uploads folder on a multisite network.
+* No longer sends the HTTP Authentication login over plain http while crawling an https site. Thanks to kta1kri for the report.
+* No longer writes PHP files into a Local Directory target inside WordPress.
+* Escapes the site URL on its error page and refuses a Custom Origin URL that cannot be used. Thanks to kta1kri for the report.
+* Fixes Excluded URLs not applying to some links to an excluded page. Thanks to temantih for the report.
+* Fixes some redirects not forwarding the visitor, and redirects of files such as images and videos being published as an HTML page.
+* Fixes deployments to GitHub stopping on a rate limit instead of waiting.
+
 = 1.16.0 =
 
 Release date: December 12th, 2026.
@@ -145,70 +171,6 @@ Release date: December 12th, 2026.
 * Prevents conflicts with other plugins that bundle the same PHP libraries.
 * Keeps function arguments, which can hold parts of credentials, out of the error details in the publication log.
 * Restricts the database upgrade error notice and its retry and reset actions to users who can manage Staatic settings or site options. Thanks to kta1kri for the report.
-
-= 1.15.2 =
-
-Release date: November 26th, 2026.
-
-**Improvements**
-
-* Shows the reason a publication failed in the Staatic Publication Logs dashboard widget.
-* Stops a publication to GitHub when the branch changed while it ran, instead of overwriting the new commits.
-
-**Bug Fixes**
-
-* Fixes pages missing from a publication when the background process stopped while crawling them.
-* Fixes publications to GitHub failing in the last step after a failed file upload or when many files changed.
-* Fixes Amazon CloudFront invalidations not clearing the cache for sites published to a subdirectory.
-* Fixes pages below a custom REST API prefix, such as `/docs/api/`, being left out of publications since 1.15.1.
-* Prevents crawled URLs with encoded parent-directory segments from being written outside the deployment directory. Thanks to kta1kri for the report.
-* Prevents Additional Paths and `--only-paths` from selecting the whole WordPress installation directory.
-
-= 1.15.1 =
-
-Release date: November 3rd, 2026.
-
-**Improvements**
-
-* Stops publishing WordPress REST API (`/wp-json/`) responses through the links WordPress adds to every page. To publish REST API responses on purpose, list them in Additional URLs and remove or narrow any Excluded URLs rule that matches them, such as the default `/wp-json/*`.
-
-**Bug Fixes**
-
-* Fixes the logo that Yoast SEO's structured data refers to not being published.
-* Fixes HTML templates inside scripts, such as the CookieYes cookie banner, losing their closing tags, and accented characters in inline scripts being altered on published pages.
-* Fixes publishing a selection of URLs failing with a fatal error on WordPress versions before 5.6.
-
-= 1.15.0 =
-
-Release date: October 28th, 2026.
-
-**Features**
-
-* Introduces the `staatic_netlify_functions` filter to deploy Netlify Functions with a publication.
-
-**Improvements**
-
-* Publishes the logo that Yoast SEO's structured data refers to, even when no page links to it.
-
-**Bug Fixes**
-
-* Prevents a task left behind by a canceled or failed publication from running again in the next one.
-* Prevents bundled `.gitignore` files from hiding plugin files in Git-managed installations.
-
-= 1.14.0 =
-
-Release date: October 16th, 2026.
-
-**Improvements**
-
-* Improves admin layout, keyboard navigation and accessibility.
-
-**Bug Fixes**
-
-* Keeps settings list checkboxes in sync after editing or removing rows.
-* Prevents deployment stalls after interrupted or overlapping publication tasks.
-* Prevents failed database transactions from being treated as successful plugin upgrades.
-* Prevents admin errors and warnings on PHP 7.1.
 
 = Earlier releases =
 

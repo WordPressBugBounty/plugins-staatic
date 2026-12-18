@@ -72,6 +72,10 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
     /**
      * @var bool
      */
+    private $skipScriptFiles = \false;
+    /**
+     * @var bool
+     */
     private $htmlAsDirectories = \false;
     /**
      * @var mixed[]
@@ -104,6 +108,9 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
         }
         if (\DIRECTORY_SEPARATOR === '\\') {
             $this->copyOnWindows = $options['copyOnWindows'] ?? \false;
+        }
+        if (!empty($options['skipScriptFiles'])) {
+            $this->skipScriptFiles = \true;
         }
         if (isset($options['htmlAsDirectories'])) {
             $this->htmlAsDirectories = (bool) $options['htmlAsDirectories'];
@@ -160,11 +167,19 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
         $this->loggerContext = ['deploymentId' => $deployment->id()];
         $this->logger->info('Deploying results', $this->loggerContext);
         $numResults = 0;
+        $redirectFiles = new RedirectFiles();
         foreach ($results as $result) {
+            if ($redirectFiles->leavesOut($result)) {
+                continue;
+            }
             try {
                 $filePath = $this->determineFilePath($result->url()->getPath());
             } catch (UnsafePathException $e) {
                 $this->logger->warning("Skipped '{$result->url()}': its path contains a \".\" or \"..\" segment, a backslash or a control character, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
+                continue;
+            }
+            if ($this->skipScriptFiles && self::isScriptFile($filePath)) {
+                $this->logger->warning("Skipped '{$result->url()}': '{$filePath}' would run as a script on the web server, so it is not deployed", array_merge($this->loggerContext, ['resultId' => $result->id()]));
                 continue;
             }
             assert(strncmp($filePath, '/', strlen('/')) === 0);
@@ -200,6 +215,7 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
             }
             $numResults++;
         }
+        $redirectFiles->log($this->logger, $this->loggerContext);
         $this->logger->info("Deployed {$numResults} files to {$this->workingDirectory}", $this->loggerContext);
     }
     private function storeFile(string $filename, StreamInterface $content): int
@@ -243,10 +259,15 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
         }
         return Path::isBasePath(Path::canonicalize($realRoot), Path::canonicalize($realExisting));
     }
+    private static function isScriptFile(string $filePath): bool
+    {
+        $name = strtolower(basename($filePath));
+        return $name === '.user.ini' || preg_match('~\.(php[3-8]?|phtml|phar|pht|phps)$~', $name) === 1;
+    }
     private function isCoveredBySymlink(string $filePath): string
     {
         foreach ($this->symlinks as $linkTarget) {
-            if (strncmp($filePath, rtrim($linkTarget, '/\\') . '/', strlen(rtrim($linkTarget, '/\\') . '/')) === 0) {
+            if ($filePath === $linkTarget || strncmp($filePath, rtrim($linkTarget, '/\\') . '/', strlen(rtrim($linkTarget, '/\\') . '/')) === 0) {
                 return \true;
             }
         }
@@ -289,7 +310,11 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
             $targetDir = $this->workingDirectory . $targetDir;
             if ($this->copyOnWindows) {
                 $this->logger->info("Copying '{$originDir}' to '{$targetDir}'", $this->loggerContext);
-                $this->mirror($originDir, $targetDir, [], $this->excludePaths);
+                if (is_file($originDir)) {
+                    $this->filesystem->copy($originDir, $targetDir, \true);
+                } else {
+                    $this->mirror($originDir, $targetDir, [], $this->excludePaths);
+                }
                 continue;
             }
             $this->logger->info("Symlinking '{$originDir}' to '{$targetDir}'", $this->loggerContext);
@@ -313,12 +338,23 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
         }), RecursiveIteratorIterator::SELF_FIRST);
         $this->filesystem->mkdir($targetDir);
         $filesCreatedWhileMirroring = [];
+        $keptLinks = [];
         foreach ($iterator as $file) {
             if ($file->getPathname() === $targetDir || $file->getRealPath() === $targetDir || isset($filesCreatedWhileMirroring[$file->getRealPath()])) {
                 continue;
             }
             $sourcePath = $this->normalizePath($file);
             $targetPath = $this->normalizePath($targetDir . substr($file->getPathname(), $originDirLen));
+            foreach ($keptLinks as $keptLink) {
+                if (strncmp($targetPath, "{$keptLink}/", strlen("{$keptLink}/")) === 0) {
+                    continue 2;
+                }
+            }
+            if (!$file->isLink() && is_link($targetPath) && !$this->resolvesInside($targetPath, $targetDir)) {
+                $this->logger->warning("Kept the link '{$targetPath}' as it is: it leads outside {$targetDir}, so nothing is written through it", $this->loggerContext);
+                $keptLinks[] = $targetPath;
+                continue;
+            }
             $filesCreatedWhileMirroring[$targetPath] = \true;
             if ($file->isLink()) {
                 $this->logger->debug("Symlinking {$file->getLinkTarget()} to {$targetPath}");
@@ -333,6 +369,12 @@ final class FilesystemDeployStrategy implements DeployStrategyInterface, LoggerA
                 throw new IOException("Unable to determine file type of {$sourcePath}", 0, null, $file);
             }
         }
+    }
+    private function resolvesInside(string $link, string $directory): bool
+    {
+        $realLink = realpath($link);
+        $realDirectory = realpath($directory);
+        return $realLink !== \false && $realDirectory !== \false && Path::isBasePath(Path::canonicalize($realDirectory), Path::canonicalize($realLink));
     }
     private function cleanupTargetDirectory(string $originDir, string $targetDir, array $retainPaths = []): void
     {

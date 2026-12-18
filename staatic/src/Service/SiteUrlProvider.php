@@ -81,8 +81,8 @@ final class SiteUrlProvider
         wp_die(sprintf(
             /* translators: 1: Error message, 2: Detected URL . */
             __('<strong>Staatic was unable to determine the site\'s base URL</strong><br><br>Got "<strong>%2$s</strong>", which resulted in the following error: <em>%1$s</em> - please check the following locations and ensure the configured URL is valid:<br><ul><li>the value of <code>WP_HOME</code> in the <code>wp-config.php</code> file;</li><li>the value of <code>home</code> in the <code>wp_options</code> database table;</li><li>the value of the <code>STAATIC_SITE_URL</code> environment variable;</li><li>any <code>staatic_site_url</code> or <code>home_url</code> filter hook implementation.</li></ul>', 'staatic'),
-            $message,
-            $url
+            esc_html($message),
+            esc_html($url)
         ));
     }
 }

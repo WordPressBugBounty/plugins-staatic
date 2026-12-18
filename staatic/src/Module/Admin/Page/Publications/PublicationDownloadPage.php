@@ -78,7 +78,7 @@ final class PublicationDownloadPage implements ModuleInterface
             wp_die(sprintf(
                 /* translators: %s: Error Message. */
                 __('Unable to generate archive: %s.', 'staatic'),
-                $e->getMessage()
+                esc_html($e->getMessage())
             ));
         }
     }

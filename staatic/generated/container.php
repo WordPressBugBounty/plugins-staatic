@@ -13,7 +13,6 @@ use Staatic\WordPress\Module\RegisterSchedules;
 use Staatic\WordPress\Module\Admin\RegisterAssets;
 use Staatic\WordPress\Module\Admin\RegisterPluginActionLinks;
 use Staatic\WordPress\Module\Compatibility;
-use Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint;
 use Staatic\WordPress\Module\Integration\AvadaTheme;
 use Staatic\WordPress\Module\Integration\FlyingPressPlugin;
 use Staatic\WordPress\Module\Integration\RankMathPlugin;
@@ -94,11 +93,16 @@ use Staatic\WordPress\Module\Cleanup;
 use Staatic\WordPress\Logging\LogEntryCleanup;
 use Staatic\WordPress\Publication\PublicationCleanup;
 use Staatic\WordPress\Service\ResourceCleanup;
+use Staatic\WordPress\Cli\PublicationLookup;
 use Staatic\WordPress\Module\Cli\RegisterCommands;
 use Staatic\WordPress\Cli\DeleteCommand;
 use Staatic\WordPress\Cli\MigrateCommand;
 use Staatic\WordPress\Cli\PublishCommand;
 use Staatic\WordPress\Cli\RedeployCommand;
+use Staatic\WordPress\Cli\ForgetSftpHostKeyCommand;
+use Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore;
+use Staatic\WordPress\Cli\PublicationCommand;
+use Staatic\WordPress\Cli\StatusCommand;
 use Staatic\WordPress\Module\DeferAutomaticUpdates;
 use Staatic\WordPress\Module\Deployer\FilesystemDeployer\ApacheConfigurationFileSetting;
 use Staatic\WordPress\Module\Deployer\FilesystemDeployer\ConfigurationFilesSetting;
@@ -148,6 +152,7 @@ use Staatic\WordPress\Module\Deployer\SftpDeployer\NetworkSetting;
 use Staatic\WordPress\Module\Deployer\SftpDeployer\SftpDeployerModule;
 use Staatic\WordPress\Module\Deployer\SftpDeployer\SftpDeployStrategyFactory;
 use Staatic\WordPress\Module\Deployer\SftpDeployer\SftpSetting;
+use Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint;
 use Staatic\WordPress\Module\Deployer\SftpDeployer\TimeoutSetting;
 use Staatic\WordPress\Module\Deployer\ZipfileDeployer\ZipfileDeployerModule;
 use Staatic\WordPress\Module\Deployer\ZipfileDeployer\ZipfileSetting;
@@ -160,6 +165,7 @@ use Staatic\WordPress\Module\RegisterPublishHook;
 use Staatic\WordPress\Module\RegisterSettings;
 use Staatic\WordPress\Module\Rest\PublicationLogsEndpoint;
 use Staatic\WordPress\Module\Rest\PublicationStatusEndpoint;
+use Staatic\WordPress\Module\Rest\PublicationsEndpoint;
 use Staatic\WordPress\Module\Rest\SiteHealthTestsEndpoint;
 use Staatic\WordPress\Module\ScheduleTestRequest;
 use Staatic\WordPress\Publication\Task\CrawlTask;
@@ -380,6 +386,7 @@ class CachedContainer extends Container
             '.abstract.instanceof.Staatic\WordPress\Module\RegisterSettings' => \true,
             '.abstract.instanceof.Staatic\WordPress\Module\Rest\PublicationLogsEndpoint' => \true,
             '.abstract.instanceof.Staatic\WordPress\Module\Rest\PublicationStatusEndpoint' => \true,
+            '.abstract.instanceof.Staatic\WordPress\Module\Rest\PublicationsEndpoint' => \true,
             '.abstract.instanceof.Staatic\WordPress\Module\Rest\SiteHealthTestsEndpoint' => \true,
             '.abstract.instanceof.Staatic\WordPress\Module\ScheduleTestRequest' => \true,
             '.abstract.instanceof.Staatic\WordPress\Setting\Advanced\BackgroundProcessTimeout' => \true,
@@ -468,6 +475,7 @@ class CachedContainer extends Container
             '.instanceof.Staatic\WordPress\Module\ModuleInterface.0.Staatic\WordPress\Module\RegisterSettings' => \true,
             '.instanceof.Staatic\WordPress\Module\ModuleInterface.0.Staatic\WordPress\Module\Rest\PublicationLogsEndpoint' => \true,
             '.instanceof.Staatic\WordPress\Module\ModuleInterface.0.Staatic\WordPress\Module\Rest\PublicationStatusEndpoint' => \true,
+            '.instanceof.Staatic\WordPress\Module\ModuleInterface.0.Staatic\WordPress\Module\Rest\PublicationsEndpoint' => \true,
             '.instanceof.Staatic\WordPress\Module\ModuleInterface.0.Staatic\WordPress\Module\Rest\SiteHealthTestsEndpoint' => \true,
             '.instanceof.Staatic\WordPress\Module\ModuleInterface.0.Staatic\WordPress\Module\ScheduleTestRequest' => \true,
             '.instanceof.Staatic\WordPress\Setting\SettingInterface.0.Staatic\WordPress\Module\Deployer\FilesystemDeployer\ApacheConfigurationFileSetting' => \true,
@@ -574,9 +582,13 @@ class CachedContainer extends Container
             'Staatic\WordPress\Cache\InvalidArgumentException' => \true,
             'Staatic\WordPress\Cache\TransientCache' => \true,
             'Staatic\WordPress\Cli\DeleteCommand' => \true,
+            'Staatic\WordPress\Cli\ForgetSftpHostKeyCommand' => \true,
             'Staatic\WordPress\Cli\MigrateCommand' => \true,
+            'Staatic\WordPress\Cli\PublicationCommand' => \true,
+            'Staatic\WordPress\Cli\PublicationLookup' => \true,
             'Staatic\WordPress\Cli\PublishCommand' => \true,
             'Staatic\WordPress\Cli\RedeployCommand' => \true,
+            'Staatic\WordPress\Cli\StatusCommand' => \true,
             'Staatic\WordPress\Composer\Scripts' => \true,
             'Staatic\WordPress\DependencyInjection\DetectPluginVersion' => \true,
             'Staatic\WordPress\DependencyInjection\WpdbWrapper' => \true,
@@ -702,6 +714,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Module\Deployer\SftpDeployer\PortSetting' => \true,
             'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpDeployStrategyFactory' => \true,
             'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpDeployerModule' => \true,
+            'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore' => \true,
             'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpLoginException' => \true,
             'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpSetting' => \true,
             'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint' => \true,
@@ -734,6 +747,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Module\RegisterSettings' => \true,
             'Staatic\WordPress\Module\Rest\PublicationLogsEndpoint' => \true,
             'Staatic\WordPress\Module\Rest\PublicationStatusEndpoint' => \true,
+            'Staatic\WordPress\Module\Rest\PublicationsEndpoint' => \true,
             'Staatic\WordPress\Module\Rest\SiteHealthTestsEndpoint' => \true,
             'Staatic\WordPress\Module\ScheduleTestRequest' => \true,
             'Staatic\WordPress\Publication\BackgroundPublisher' => \true,
@@ -822,6 +836,7 @@ class CachedContainer extends Container
             'Staatic\WordPress\Util\HttpUtil' => \true,
             'Staatic\WordPress\Util\PluginAsset' => \true,
             'Staatic\WordPress\Util\PostEditorScreen' => \true,
+            'Staatic\WordPress\Util\SitePaths' => \true,
             'Staatic\WordPress\Util\TimeLimit' => \true,
             'Staatic\WordPress\Util\WordpressEnv' => \true,
             'console_logger' => \true,
@@ -877,7 +892,7 @@ class CachedContainer extends Container
             yield 4 => $this->privates['Staatic\WordPress\Module\RegisterSchedules'] = $this->privates['Staatic\WordPress\Module\RegisterSchedules'] ?? new RegisterSchedules();
             yield 5 => $this->privates['Staatic\WordPress\Module\RegisterSettings'] ?? $this->getRegisterSettingsService();
             yield 6 => $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] = $this->privates['Staatic\WordPress\Module\Admin\RegisterAssets'] ?? new RegisterAssets(
-                '1.16.0'
+                '1.16.1'
             );
             yield 7 => $this->privates['Staatic\WordPress\Module\Admin\RegisterNavigation'] ?? $this->getRegisterNavigationService();
             yield 8 => $this->privates['Staatic\WordPress\Module\Admin\ExtendSiteHealth'] ?? $this->getExtendSiteHealthService();
@@ -908,7 +923,7 @@ class CachedContainer extends Container
             yield 33 => $this->privates['Staatic\WordPress\Module\Deployer\NetlifyDeployer\NetlifyStatusEndpoint'] ?? $this->getNetlifyStatusEndpointService();
             yield 34 => $this->privates['Staatic\WordPress\Module\Deployer\S3Deployer\S3DeployerModule'] ?? $this->getS3DeployerModuleService();
             yield 35 => $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpDeployerModule'] ?? $this->getSftpDeployerModuleService();
-            yield 36 => $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint'] = $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint'] ?? new SftpStatusEndpoint();
+            yield 36 => $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint'] ?? $this->getSftpStatusEndpointService();
             yield 37 => $this->privates['Staatic\WordPress\Module\Deployer\ZipfileDeployer\ZipfileDeployerModule'] ?? $this->getZipfileDeployerModuleService();
             yield 38 => $this->privates['Staatic\WordPress\Module\HttpAuthHeaders'] ?? $this->getHttpAuthHeadersService();
             yield 39 => $this->privates['Staatic\WordPress\Module\HttpsToHttpDowngrade'] ?? $this->getHttpsToHttpDowngradeService();
@@ -926,9 +941,10 @@ class CachedContainer extends Container
             yield 51 => $this->privates['Staatic\WordPress\Module\RegisterPublishHook'] ?? $this->getRegisterPublishHookService();
             yield 52 => $this->privates['Staatic\WordPress\Module\Rest\PublicationLogsEndpoint'] ?? $this->getPublicationLogsEndpointService();
             yield 53 => $this->privates['Staatic\WordPress\Module\Rest\PublicationStatusEndpoint'] ?? $this->getPublicationStatusEndpointService();
-            yield 54 => $this->privates['Staatic\WordPress\Module\Rest\SiteHealthTestsEndpoint'] ?? $this->getSiteHealthTestsEndpointService();
-            yield 55 => $this->privates['Staatic\WordPress\Module\ScheduleTestRequest'] ?? $this->getScheduleTestRequestService();
-        }, 56));
+            yield 54 => $this->privates['Staatic\WordPress\Module\Rest\PublicationsEndpoint'] ?? $this->getPublicationsEndpointService();
+            yield 55 => $this->privates['Staatic\WordPress\Module\Rest\SiteHealthTestsEndpoint'] ?? $this->getSiteHealthTestsEndpointService();
+            yield 56 => $this->privates['Staatic\WordPress\Module\ScheduleTestRequest'] ?? $this->getScheduleTestRequestService();
+        }, 57));
     }
 
     /**
@@ -1871,7 +1887,7 @@ class CachedContainer extends Container
     {
         return $this->privates['Staatic\WordPress\Migrations\MigrationCoordinatorFactory'] = new MigrationCoordinatorFactory(
             $this->privates['wpdb'] ?? $this->getWpdbService(),
-            '1.16.0'
+            '1.16.1'
         );
     }
 
@@ -2174,8 +2190,10 @@ class CachedContainer extends Container
         $a = $this->services['staatic.publication_repository'] ?? $this->getStaatic_PublicationRepositoryService();
         $b = $this->services['staatic.logger'] ?? $this->getStaatic_LoggerService();
         $c = $this->privates['Staatic\WordPress\Service\Formatter'] = $this->privates['Staatic\WordPress\Service\Formatter'] ?? new Formatter();
-        $d = $this->services['staatic.publication_manager'] ?? $this->getStaatic_PublicationManagerService();
-        $e = $this->services['staatic.publication_task_provider'] ?? $this->getStaatic_PublicationTaskProviderService();
+        $d = $this->privates['Staatic\WordPress\Migrations\MigrationCoordinatorFactory'] ?? $this->getMigrationCoordinatorFactoryService();
+        $e = $this->services['staatic.publication_manager'] ?? $this->getStaatic_PublicationManagerService();
+        $f = $this->services['staatic.publication_task_provider'] ?? $this->getStaatic_PublicationTaskProviderService();
+        $g = new PublicationLookup($a);
 
         return $this->privates['Staatic\WordPress\Module\Cli\RegisterCommands'] = new RegisterCommands(
             new DeleteCommand(
@@ -2184,21 +2202,33 @@ class CachedContainer extends Container
             new MigrateCommand(
             $b,
             $c,
-            $this->privates['Staatic\WordPress\Migrations\MigrationCoordinatorFactory'] ?? $this->getMigrationCoordinatorFactoryService()
+            $d
         ),
             new PublishCommand(
             $b,
             $c,
             $a,
-            $d,
-            $e
+            $e,
+            $f
         ),
             new RedeployCommand(
             $b,
             $c,
             $a,
-            $d,
-            $e
+            $e,
+            $f,
+            $g
+        ),
+            new ForgetSftpHostKeyCommand(
+            $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] = $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] ?? new SftpHostKeyStore()
+        ),
+            new PublicationCommand(
+            $a,
+            $g
+        ),
+            new StatusCommand(
+            $a,
+            $d
         )
         );
     }
@@ -2755,14 +2785,18 @@ class CachedContainer extends Container
      */
     protected function getSftpDeployerModuleService()
     {
+        $a = $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] = $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] ?? new SftpHostKeyStore();
+
         return $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpDeployerModule'] = new SftpDeployerModule(
             $this->services['staatic.settings'] ?? $this->getStaatic_SettingsService(),
             $this->privates['.service_locator.23QnKYE'] ?? $this->get_ServiceLocator_23QnKYEService(),
             new SftpDeployStrategyFactory(
             $this->services['staatic.result_repository'] ?? $this->getStaatic_ResultRepositoryService(),
             $this->services['staatic.resource_repository'] ?? $this->getStaatic_ResourceRepositoryService(),
-            $this->services['staatic.http_client_factory'] ?? $this->getStaatic_HttpClientFactoryService()
-        )
+            $this->services['staatic.http_client_factory'] ?? $this->getStaatic_HttpClientFactoryService(),
+            $a
+        ),
+            $a
         );
     }
 
@@ -2778,7 +2812,22 @@ class CachedContainer extends Container
             return $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpSetting'];
         }
 
-        return $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpSetting'] = new SftpSetting($a);
+        return $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpSetting'] = new SftpSetting(
+            $a,
+            $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] = $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] ?? new SftpHostKeyStore()
+        );
+    }
+
+    /**
+     * Gets the private 'Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint' shared autowired service.
+     *
+     * @return SftpStatusEndpoint
+     */
+    protected function getSftpStatusEndpointService()
+    {
+        return $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpStatusEndpoint'] = new SftpStatusEndpoint(
+            $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] = $this->privates['Staatic\WordPress\Module\Deployer\SftpDeployer\SftpHostKeyStore'] ?? new SftpHostKeyStore()
+        );
     }
 
     /**
@@ -2967,6 +3016,19 @@ class CachedContainer extends Container
             $this->services['staatic.publication_repository'] ?? $this->getStaatic_PublicationRepositoryService(),
             $this->services['staatic.publication_task_provider'] ?? $this->getStaatic_PublicationTaskProviderService(),
             $this->privates['Staatic\WordPress\Service\Formatter'] = $this->privates['Staatic\WordPress\Service\Formatter'] ?? new Formatter()
+        );
+    }
+
+    /**
+     * Gets the private 'Staatic\WordPress\Module\Rest\PublicationsEndpoint' shared autowired service.
+     *
+     * @return PublicationsEndpoint
+     */
+    protected function getPublicationsEndpointService()
+    {
+        return $this->privates['Staatic\WordPress\Module\Rest\PublicationsEndpoint'] = new PublicationsEndpoint(
+            $this->services['staatic.publication_manager'] ?? $this->getStaatic_PublicationManagerService(),
+            $this->services['staatic.publication_repository'] ?? $this->getStaatic_PublicationRepositoryService()
         );
     }
 
@@ -3563,7 +3625,7 @@ class CachedContainer extends Container
     protected function getDefaultParameters(): array
     {
         return [
-            'staatic.version' => '1.16.0'
+            'staatic.version' => '1.16.1'
         ];
     }
 }

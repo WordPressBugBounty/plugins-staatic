@@ -94,7 +94,7 @@ class PublishCommand
      *
      * ## EXAMPLES
      *
-     *     wp staatic publish
+     *     wp staatic publication publish
      *
      * @when after_wp_load
      */

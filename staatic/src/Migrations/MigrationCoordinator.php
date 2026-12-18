@@ -79,6 +79,11 @@ final class MigrationCoordinator implements LoggerAwareInterface
         return $key ? $this->status[$key] : $this->status;
     }
 
+    public function targetVersion(): string
+    {
+        return $this->targetVersion;
+    }
+
     public function hasMigrationFailed(): bool
     {
         $status = $this->status();

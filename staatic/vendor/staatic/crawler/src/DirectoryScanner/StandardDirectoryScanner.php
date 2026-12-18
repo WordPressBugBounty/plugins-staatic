@@ -32,7 +32,7 @@ final class StandardDirectoryScanner implements DirectoryScannerInterface
         foreach ($excludePaths as $path) {
             $normalizedPath = $this->normalizePath($path);
             $this->excludePaths[] = $normalizedPath;
-            if (($resolvedPath = realpath($normalizedPath)) && $normalizedPath !== $resolvedPath) {
+            if (($resolvedPath = realpath($normalizedPath)) && $normalizedPath !== $resolvedPath = $this->normalizePath($resolvedPath)) {
                 $this->excludePaths[] = $resolvedPath;
             }
         }
@@ -73,6 +73,9 @@ final class StandardDirectoryScanner implements DirectoryScannerInterface
     }
     private function shouldExcludePath(string $path): bool
     {
-        return in_array($this->normalizePath($path), $this->excludePaths);
+        if (in_array($this->normalizePath($path), $this->excludePaths)) {
+            return \true;
+        }
+        return is_dir($path) && ($resolvedPath = realpath($path)) !== \false && (in_array($this->normalizePath($resolvedPath), $this->excludePaths) || strncmp($this->normalizePath((string) realpath(dirname($path))) . '/', $this->normalizePath($resolvedPath) . '/', strlen($this->normalizePath($resolvedPath) . '/')) === 0);
     }
 }

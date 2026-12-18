@@ -25,7 +25,7 @@ final class BackgroundProcessTimeout extends AbstractSetting
 
     public function description(): ?string
     {
-        return __('The number of seconds before publication tasks triggered from WP-Admin timeout.<br>Only change this value to troubleshoot publication issues. Alternatively use the <code>staatic publish</code> WP-CLI command.', 'staatic');
+        return __('The number of seconds before publication tasks triggered from WP-Admin timeout.<br>Only change this value to troubleshoot publication issues. Alternatively use the <code>staatic publication publish</code> WP-CLI command.', 'staatic');
     }
 
     public function defaultValue()

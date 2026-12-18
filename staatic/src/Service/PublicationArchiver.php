@@ -8,6 +8,7 @@ use DateTime;
 use DateTimeInterface;
 use Staatic\Vendor\Psr\Log\LoggerInterface;
 use RuntimeException;
+use Staatic\Framework\DeployStrategy\RedirectFiles;
 use Staatic\Framework\ResourceRepository\ResourceRepositoryInterface;
 use Staatic\Framework\Result;
 use Staatic\Framework\Util\PathHelper;
@@ -75,13 +76,18 @@ final class PublicationArchiver
     /**
      * Adds a file for each result to the archive and finishes it. A result whose path cannot
      * name a file (see PathHelper::isDeployablePath()) is left out, with a warning in the
-     * publication's log.
+     * publication's log, and so is a redirect that RedirectFiles leaves out.
      *
      * @param iterable<Result> $results
      */
     public function writeArchive(Publication $publication, iterable $results, ZipStream $zipStream): void
     {
+        $redirectFiles = new RedirectFiles();
         foreach ($results as $result) {
+            if ($redirectFiles->leavesOut($result)) {
+                continue;
+            }
+
             try {
                 $filePath = $this->determineFilePath(
                     $result->url()->getPath(),
@@ -102,6 +108,9 @@ final class PublicationArchiver
             $fileOptions->setTime($this->toDateTime($result->dateCreated()));
             $zipStream->addFileFromPsr7Stream($filePath, $resource->content(), $fileOptions);
         }
+        $redirectFiles->log($this->logger, [
+            'publicationId' => $publication->id()
+        ]);
         $zipStream->finish();
     }
 

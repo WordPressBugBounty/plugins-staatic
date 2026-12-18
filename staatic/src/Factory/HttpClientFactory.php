@@ -12,6 +12,7 @@ use Staatic\Vendor\GuzzleHttp\Utils as GuzzleUtils;
 use Staatic\Vendor\GuzzleHttp\Middleware;
 use Staatic\Vendor\GuzzleRetry\GuzzleRetryMiddleware;
 use Staatic\Vendor\Psr\Http\Message\RequestInterface;
+use Staatic\Vendor\Psr\Http\Message\UriInterface;
 use Staatic\WordPress\Bridge\ClientMetadataHttpClient;
 use Staatic\WordPress\Bridge\HttpsToHttpMiddleware;
 use Staatic\WordPress\Bridge\IdnHostMiddleware;
@@ -179,6 +180,10 @@ final class HttpClientFactory
                 'replacements' => $replacements
             ]), 'body_replacements');
         }
+        $siteUrl = ($this->siteUrlProvider)();
+        if ($siteUrl->getScheme() === 'https') {
+            $stack->push($this->ownHostHttpsMiddleware($siteUrl), 'own_host_https');
+        }
         if ($this->httpToHttps->value()) {
             $stack->push(HttpsToHttpMiddleware::factory(), 'force_http');
         }
@@ -220,6 +225,30 @@ final class HttpClientFactory
         });
     }
 
+    /**
+     * Requests http:// URLs on the site's own host and port over https; the crawl URL itself is unchanged.
+     */
+    private function ownHostHttpsMiddleware(UriInterface $siteUrl): callable
+    {
+        $siteHost = ClientMetadata::canonicalHost($siteUrl->getHost());
+        $sitePort = $siteUrl->getPort();
+
+        return Middleware::mapRequest(function (RequestInterface $request) use (
+            $siteHost,
+            $sitePort
+        ): RequestInterface {
+            $uri = $request->getUri();
+            if ($siteHost === null || $uri->getScheme() !== 'http' || $uri->getPort() !== $sitePort) {
+                return $request;
+            }
+            if (ClientMetadata::canonicalHost($uri->getHost()) !== $siteHost) {
+                return $request;
+            }
+
+            return $request->withUri($uri->withScheme('https'));
+        });
+    }
+
     private function retryOptions(bool $forInternal): array
     {
         $options = [
@@ -246,7 +275,9 @@ final class HttpClientFactory
          * deployment status checks while finishing are retried by the deployer itself since
          * 1.15.2 and ignore these options. The Staatic Cloud token request uses fixed limits
          * since 1.15.2. File uploads to GitHub are retried by the deployer itself since 1.15.2
-         * and ignore these options too.
+         * and ignore these options too. The other Staatic Cloud API requests also retry
+         * connection errors and start no retry after 90 seconds since 1.16.1; these two options
+         * win over this filter for them.
          *
          * @since 1.13.2
          *

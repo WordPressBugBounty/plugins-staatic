@@ -9,6 +9,7 @@ use Staatic\WordPress\Logging\LoggerInterface;
 use Staatic\WordPress\Migrations\MigrationCoordinatorFactory;
 use Staatic\WordPress\Service\Formatter;
 use WP_CLI;
+use function WP_CLI\Utils\format_items;
 use function WP_CLI\Utils\get_flag_value;
 
 class MigrateCommand
@@ -75,7 +76,7 @@ class MigrateCommand
      *
      * ## EXAMPLES
      *
-     *     wp staatic migrate 1.3.0 --namespace=staatic
+     *     wp staatic migration run 1.3.0 --namespace=staatic
      *
      * @when after_wp_load
      */
@@ -92,6 +93,55 @@ class MigrateCommand
         foreach ($namespaces as $namespace) {
             $this->migrateNamespace($namespace, $targetVersion);
         }
+    }
+
+    /**
+     * Shows the installed and target database version per migration namespace.
+     *
+     * ## OPTIONS
+     *
+     * [--format=<format>]
+     * : Render output in a particular format.
+     * ---
+     * default: table
+     * options:
+     *   - table
+     *   - json
+     *   - csv
+     *   - yaml
+     * ---
+     *
+     * ## EXAMPLES
+     *
+     *     wp staatic migration status --format=json
+     *
+     * @when after_wp_load
+     */
+    public function status($args, $assoc_args): void
+    {
+        $rows = array_map(function (string $namespace): array {
+            $coordinator = ($this->coordinatorFactory)($namespace);
+
+            return [
+                'namespace' => $namespace,
+                'version' => $coordinator->status('version'),
+                'target_version' => $coordinator->targetVersion(),
+                'state' => (function () use ($coordinator) {
+                    switch (\true) {
+                        case $coordinator->hasMigrationFailed():
+                            return 'failed';
+                        case $coordinator->isMigrating():
+                            return 'locked';
+                        case $coordinator->shouldMigrate():
+                            return 'needs-migration';
+                        default:
+                            return 'ok';
+                    }
+                })(),
+                'error_message' => $coordinator->status()['error']['message'] ?? null
+            ];
+        }, $this->namespaces());
+        format_items($assoc_args['format'], $rows, array_keys($rows[0]));
     }
 
     private function migrateNamespace(string $namespace, string $targetVersion): void
@@ -115,6 +165,6 @@ class MigrateCommand
 
     protected function namespaces(): array
     {
-        return ['staatic'];
+        return $this->coordinatorFactory->namespaces();
     }
 }

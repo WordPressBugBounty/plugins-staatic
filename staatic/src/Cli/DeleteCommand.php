@@ -30,7 +30,7 @@ class DeleteCommand
      *
      * ## EXAMPLES
      *
-     *     wp staatic delete abc-def-123
+     *     wp staatic publication delete abc-def-123
      *
      * @when after_wp_load
      */

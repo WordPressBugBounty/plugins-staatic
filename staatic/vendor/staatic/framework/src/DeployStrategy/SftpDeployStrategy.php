@@ -73,11 +73,16 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
      * @var SFTP
      */
     private $sftp;
-    public function __construct(ResultRepositoryInterface $resultRepository, ResourceRepositoryInterface $resourceRepository, array $options = [])
+    /**
+     * @var SftpHostKeyVerifier
+     */
+    private $hostKeyVerifier;
+    public function __construct(ResultRepositoryInterface $resultRepository, ResourceRepositoryInterface $resourceRepository, array $options, SftpHostKeyVerifier $hostKeyVerifier)
     {
         $this->logger = new NullLogger();
         $this->resultRepository = $resultRepository;
         $this->resourceRepository = $resourceRepository;
+        $this->hostKeyVerifier = $hostKeyVerifier;
         if (empty($options['host'])) {
             throw new InvalidArgumentException('Missing required option "host"');
         }
@@ -108,8 +113,14 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         $this->loggerContext = ['deploymentId' => $deployment->id()];
         $localFileHashes = [];
         $localFileResultIds = [];
+        $redirectFiles = new RedirectFiles();
+        $leftOutResultIds = [];
         $results = $this->resultRepository->findByBuildId($deployment->buildId());
         foreach ($results as $result) {
+            if ($redirectFiles->leavesOut($result)) {
+                $leftOutResultIds[] = $result->id();
+                continue;
+            }
             try {
                 $filePath = $this->determineFilePath($result->url()->getPath());
             } catch (UnsafePathException $e) {
@@ -141,8 +152,8 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
             throw new RuntimeException("Unable to upload temporary SFTP metadata file '{$metaFile}.tmp'" . $this->serverErrorSuffix($this->sftp->getLastSFTPError()));
         }
         $resultIds = [];
-        foreach ($diff['keep'] as $key => $hash) {
-            $resultIds[] = $localFileResultIds[$key];
+        foreach (array_merge(array_values(array_intersect_key($localFileResultIds, $diff['keep'])), $leftOutResultIds) as $resultId) {
+            $resultIds[] = $resultId;
             if (count($resultIds) >= 100) {
                 $this->resultRepository->markManyDeployed($deployment->id(), $resultIds);
                 $resultIds = [];
@@ -151,6 +162,7 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         if (count($resultIds)) {
             $this->resultRepository->markManyDeployed($deployment->id(), $resultIds);
         }
+        $redirectFiles->log($this->logger, $this->loggerContext);
         $this->logger->info(sprintf('Deployment initiated (unmodified files: %d, modified files: "%s", removed files: "%s")', count($diff['keep']), implode('", "', array_keys($diff['upload'])), implode('", "', array_keys($diff['delete']))), $this->loggerContext);
         return ['deleteFiles' => array_keys($diff['delete'])];
     }
@@ -324,12 +336,15 @@ final class SftpDeployStrategy implements DeployStrategyInterface, LoggerAwareIn
         if ($this->sftp->isConnected() && $this->sftp->isAuthenticated()) {
             return;
         }
-        if (!$this->sftp->login($this->username, $this->sshKey ? PublicKeyLoader::load($this->sshKey, $this->sshKeyPassword ?: \false) : $this->password)) {
+        if (!$this->hostKeyVerifier->login($this->sftp, $this->host, $this->port, $this->username, $this->sshKey ? PublicKeyLoader::load($this->sshKey, $this->sshKeyPassword ?: \false) : $this->password)) {
             $error = $this->sftp->getLastError();
             if (trim($error ?? '') === '' && $this->sftp->getAuthMethodsToContinue() !== null) {
                 $error = 'SSH_MSG_USERAUTH_FAILURE';
             }
             throw new RuntimeException('Unable to authenticate with the SFTP server' . $this->serverErrorSuffix($error));
+        }
+        if ($this->hostKeyVerifier->storedAtLogin()) {
+            $this->logger->notice(sprintf('Remembered the host key of %s: %s', SftpHostKeyVerifier::serverId($this->host, $this->port), SftpHostKeyVerifier::describe((string) $this->hostKeyVerifier->presentedKey())), $this->loggerContext);
         }
     }
 }

@@ -94,6 +94,7 @@ final class Uninstaller
             'staatic_netlify_access_token',
             'staatic_netlify_site_id',
             'staatic_sftp_host',
+            'staatic_sftp_host_keys',
             'staatic_sftp_password',
             'staatic_sftp_port',
             'staatic_sftp_ssh_key',

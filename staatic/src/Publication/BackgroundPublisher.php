@@ -10,6 +10,7 @@ use Staatic\WordPress\Logging\Contextable;
 use Staatic\WordPress\Publication\Task\ConditionallyRestartableTaskInterface;
 use Staatic\WordPress\Publication\Task\RestartableTaskInterface;
 use Staatic\WordPress\Publication\Task\TaskInterface;
+use Staatic\WordPress\Request\SignsLoopbackForCookieUser;
 use Staatic\WordPress\Util\TimeLimit;
 use Throwable;
 use Staatic\Vendor\WP_Background_Process;
@@ -35,6 +36,8 @@ final class BackgroundPublisher extends WP_Background_Process
      * @var RunnerLock
      */
     private $runnerLock;
+
+    use SignsLoopbackForCookieUser;
 
     /** @var int Kept for third-party back-compat only; use ProcessTimeLimit::DEFAULT_PROCESS_TIME_LIMIT. */
     public const DEFAULT_PROCESS_TIME_LIMIT = ProcessTimeLimit::DEFAULT_PROCESS_TIME_LIMIT;

@@ -8,6 +8,7 @@ use Staatic\Crawler\CrawlUrlProvider\AdditionalPathCrawlUrlProvider\AdditionalPa
 use Staatic\WordPress\Service\AdditionalPaths;
 use Staatic\WordPress\Setting\AbstractSetting;
 use Staatic\WordPress\Util\CsvUtil;
+use Staatic\WordPress\Util\SitePaths;
 use Staatic\WordPress\Util\WordpressEnv;
 
 final class AdditionalPathsSetting extends AbstractSetting
@@ -29,11 +30,11 @@ final class AdditionalPathsSetting extends AbstractSetting
 
     public function description(): ?string
     {
-        return sprintf(
+        return SitePaths::describe(sprintf(
             /* translators: %s: Example additional paths. */
             __('Optionally add (filesystem) paths that need to be included in the build.<br>%s', 'staatic'),
             $this->examplesList([WordpressEnv::getUploadsPath()])
-        );
+        ), __('On a multisite network, you can only add paths inside this site\'s uploads folder or inside the theme, plugin and wp-includes folders.', 'staatic'));
     }
 
     public function value()
@@ -73,9 +74,9 @@ final class AdditionalPathsSetting extends AbstractSetting
 
     public function sanitizeValue($value)
     {
-        $result = AdditionalPaths::validateAndResolve($value);
+        $result = AdditionalPaths::validateAndResolve($value, \true, $this->value());
         foreach ($result['errors']->get_error_messages() as $message) {
-            add_settings_error('staatic-settings', 'additional_paths', __('Skipped: ', 'staatic') . $message);
+            SitePaths::addError('additional_paths', __('Skipped: ', 'staatic') . $message);
         }
 
         return $result['newValue'];

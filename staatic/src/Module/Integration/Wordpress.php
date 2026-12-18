@@ -6,6 +6,7 @@ namespace Staatic\WordPress\Module\Integration;
 
 use Staatic\Crawler\CrawlUrlProvider\AdditionalUrlCrawlUrlProvider\AdditionalUrl;
 use Staatic\WordPress\Module\ModuleInterface;
+use Staatic\WordPress\Util\SitePaths;
 use Staatic\WordPress\Util\WordpressEnv;
 
 final class Wordpress implements ModuleInterface
@@ -83,6 +84,9 @@ final class Wordpress implements ModuleInterface
             foreach ($uploadsPaths as $uploadsPath) {
                 $candidatePaths[] = "{$uploadsPath}/{$directory}";
             }
+        }
+        if ($otherSitesUploadsPath = SitePaths::otherSitesUploadsPath()) {
+            $candidatePaths[] = $otherSitesUploadsPath;
         }
         if (WordpressEnv::getDebugLogUrlPath()) {
             $candidatePaths[] = WordpressEnv::getDebugLogPath();
